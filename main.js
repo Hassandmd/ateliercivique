@@ -59,7 +59,15 @@ const strictNeg=[23,24,29,35,50,51,55,62,98,109,110,115,116,117,124,203,229,233,
 const contradictions={
  6:/sans limite|illimitee|absolue/,23:/autorisation|oblige.*declarer/,24:/favorise une religion|choisit une religion/,44:/mineur|etranger/,50:/^obligatoire|est obligatoire|faut voter|^oui/,51:/peut .*pas respecter|droit de ne pas|peux .*pas respecter|pas obligatoire/,57:/europeen/,62:/autorisation .*prefet|autorisation prefectorale/,66:/elu.*directement.*citoyen/,85:/presidentielles|legislatives/,101:/sans permis/,110:/doit etre declaree/,115:/^autorise|^legal/,117:/meme.*danger/,122:/titre de sejour|passeport obligatoire/,141:/louis (?!16\b)\d+/,150:/1992 .*signature en 1993|application en 1992/,151:/1914|1918/,152:/1939|1945/,163:/billets en 1999|especes en 1999|pieces en 1999/,227:/uniquement|parents/,235:/accord du conjoint|autorisation du mari/,242:/accord du conjoint|accord du mari/,245:/^seuls|uniquement/,246:/^possible|^legal/,258:/^possible|^legal/,264:/^autorise/,269:/deja coupable|presomption de culpabilite/,270:/accord du mari/,276:/peut rendre apatride/,281:/348 deputes|577 senateurs|senat (?:compte )?577/,313:/hiver/,339:/apres l infraction/,366:/1 vote en 1944|droit en 1945/,367:/obligation en 1881|gratuite en 1882/,368:/declaration en 1792/,370:/8 mai 1918|11 novembre 1945/,373:/signature/,374:/virements .*2002/,384:/expressionnisme|surrealisme|realisme/
 }
-function evaluate(q,raw){
+// Seule la détection de recopie change pour ces quatre questions.
+// Réutilisée pour vérifier les anciens verdicts si la grille actuelle ne coïncide pas.
+const copiedV3={
+ 205:/^selon le bilan du fret maritime de 2025 quel ensemble portuaire francais arrive en tete pour le tonnage total de marchandises$/,
+ 266:/^que reconnait une personne en signant la charte des droits et devoirs du citoyen francais$/,
+ 276:/^la charte evoque la decheance de nationalite que faut il comprendre$/,
+ 304:/^quels secteurs figurent parmi les domaines d excellence de l economie francaise cites dans le [a-z]+$/
+}
+function evaluate(q,raw,v3=false){
  const {n,answer,groups,prompt}=grid(q)
  let text=base(raw)
  if(n===151||n===152)text=text.replace(/\b(39|45|14|18)\b/g,'19$1')
@@ -69,7 +77,8 @@ function evaluate(q,raw){
  const wrong=msg=>verdict('wrong',msg),unclear=msg=>verdict('check',msg)
  if(!t.length)return wrong('Aucun élément reconnu.')
  if(short===tokens(answer).join(' ')||l===tokens(answer).join(' '))return verdict('right')
- if(short===tokens(prompt).join(' ')||short===tokens(q.q).join(' '))return wrong('Essaie de répondre avec tes mots sans recopier la question.')
+ const copied=v3&&copiedV3[n]?(copiedV3[n].test(short)||(n===304&&short===tokens(prompt).join(' '))):(short===tokens(prompt).join(' ')||short===tokens(q.q).join(' '))
+ if(copied)return wrong('Essaie de répondre avec tes mots sans recopier la question.')
  if(/^(?:aucune idee|je (?:ne )?sais pas|je (?:ne )?sais plus|je (?:ne )?connais pas|jsp)$/.test(short))return wrong('Réessaie après avoir lu le repère.')
  if(q.choices.some((s,i)=>!q.key.includes('abcd'[i])&&(short===tokens(s).join(' ')||l===tokens(s).join(' '))))return wrong('Cette proposition correspond à un autre cas.')
  if(contradictions[n]?.test(short)&&!(n===276&&/ne peut/.test(l))&&!(no.includes(n)&&/^non\b/.test(short)&&!short.includes(' mais ')))return wrong('Cette précision change le sens de la réponse.')
@@ -120,8 +129,8 @@ function evaluate(q,raw){
  if(t.length>=5&&groups.some(g=>g.some(a=>a.includes(' ')))&&!dates.length&&!anti[n])return unclear('La formulation ne permet pas de conclure avec certitude.')
  return wrong('Le repère attendu n’a pas été retrouvé.')
 }
-function assess(e,q){
- let res=e.skip?{grade:'skip'}:evaluate(q,e.text)
+function assess(e,q,v3=false){
+ let res=e.skip?{grade:'skip'}:evaluate(q,e.text,v3)
  e.grade=res.grade;e.ok=e.grade==='right'||e.grade==='check'&&e.self===true
  if(e.grade==='check')e.doubt=true
  e.extra=[];e.missing=[]
@@ -133,14 +142,14 @@ if(typeof module!=='undefined')module.exports=Oral
 
 /* Moteur pur. Les heures sont absolues, les jours d'exercice locaux. */
 const AC=(()=>{
-const day=86400000, codes=['a','b','c','d'], modes={endless:'Sans limite',exam:'Conditions réelles',topic:'Par thématique',errors:'Questions ratées',new:'Jamais vues',smart:'Révision intelligente'}
+const day=86400000, codes=['a','b','c','d'], modes={endless:'Sans limite',exam:'Conditions réelles',topic:'Classique',errors:'Questions ratées',new:'Jamais vues',smart:'Révision intelligente'}
 const plain=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('œ','oe').replace(/[’']/g,' ').trim()
 const unique=a=>[...new Set(a)], stamp=t=>{let d=new Date(t);return [d.getFullYear(),... [d.getMonth()+1,d.getDate()].map(x=>('0'+x).slice(-2))].join('-')}
-function shuffle(a,r=Math.random){a=a.slice();for(let i=a.length-1;i;i--){let j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function shuffle(a,r=Math.random){a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const correct=(q,p)=>p.length===q.key.length&&q.key.every(id=>p.includes(id))
 const median=a=>{a=a.slice().sort((x,y)=>x-y);return a.length?(a[(a.length-1)>>1]+a[a.length>>1])/2:0}
 const ms=(p,n)=>Math.round(p.intervals[Math.min(p.intervals.length-1,Math.max(0,n-1))]*day*p.pace)
-const defaults=()=>({format:'atelier-civique-qcm/3',cards:[],prefs:{method:'qcm',skin:'auto',text:100,motion:true,think:false,minutes:5,days:[1,2,3,4,5,6,0],date:'',pace:1,master:3,span:7,intervals:[1,3,7,14,30,60],diagnosed:false,config:{}},sessions:[],fav:[],personal:[],notes:{},reads:[]})
+const defaults=()=>({format:'atelier-civique-qcm/4',study:{visited:[]},cards:[],prefs:{method:'qcm',skin:'auto',text:100,motion:true,think:false,minutes:5,days:[1,2,3,4,5,6,0],date:'',pace:1,master:3,span:7,intervals:[1,3,7,14,30,60],diagnosed:false,config:{}},sessions:[],fav:[],personal:[],notes:{},reads:[]})
 function blank(){return {recall:0,recallOK:0,choice:0,choiceOK:0,independent:0,shown:0,done:0,ok:0,n:0,wrong:0,fix:0,miss:0,due:0,last:0,first:0,lastDay:'',credit:0,seen:new Set(),passed:new Set(),lapses:0}}
 function mastered(r,p,n){return r.n>=p.master&&r.credit-r.first>=p.span*day&&(n<2||r.passed.size>=2)}
 const review=r=>r.miss>0&&r.fix<2
@@ -214,7 +223,7 @@ function stats(D,db,now=Date.now()){
  for(let [k,r] of Object.entries(concepts)){r.state=status(r,D.prefs,sizes[k],now);r.overdue=!!r.due&&r.due<=now}
  return {questions,concepts,events,days,mistakes,sizes,lastTheme,by}
 }
-function origin(q){return q.kind==='E'?(q.q===q.original?'E':'F'):q.kind==='L'?'L':q.kind==='P'?'P':'A'}
+function origin(q){return q.kind==='E'?(q.form==='E'?'E':'F'):q.kind==='L'?'L':q.kind==='P'?'P':'A'}
 function filter(db,st,c,D){
  return db.filter(q=>{
   const r=st.questions[q.id],f=st.concepts[q.c]
@@ -222,7 +231,7 @@ function filter(db,st,c,D){
   if(c.diag&&q.kind==='P')return false
   if(c.fav&&!D.fav.includes(q.id)||c.level&&q.level!==+c.level||c.themes?.length&&!c.themes.includes(q.t)||c.subs?.length&&!c.subs.includes(q.s))return false
   if(c.origin&&c.origin!==origin(q)&&!(c.origin==='O'&&q.kind==='E'))return false
-  if(c.term&&!plain([q.q,q.s,q.t,q.id,q.title,q.free?.prompt,q.free?.answer,D.notes[q.id]].join(' ')).includes(plain(c.term)))return false
+  if(c.term&&!plain([q.q,q.s,q.t,q.id,q.title,q.free?.prompt,q.free?.answer,q.d,q.a,...(q.explain||[]),D.notes[q.id]].join(' ')).includes(plain(c.term)))return false
   if(c.mode==='new'&&r.shown)return false
   if(c.weak&&!['Fragile','À réactiver'].includes(f.state))return false
   if(c.onlyMiss&&!review(f))return false
@@ -336,8 +345,7 @@ const logo=()=>'<img alt="" width="40" height="40" class="logo" src="'+IMAGES[9]
 
 'use strict'
 const {modes,day,stamp,plain,unique,median}=AC, $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
-const themes=unique(BANK.map(q=>q.t)), levels=['Tous les niveaux','Essentiel','Intermédiaire','Approfondi'],origins={E:'Liste officielle',F:'Énoncé officiel précisé',A:'QCM créé pour réviser',L:'Question du livret',P:'QCM personnel'}
-const docNames={livret:'Livret du citoyen',charte:'Charte des droits et devoirs',examen:'Liste officielle'}
+const themes=unique(BANK.map(q=>q.t)), levels=['Tous les niveaux','Essentiel','Intermédiaire','Approfondi'],origins={E:'Questions directes',F:'Questions contextualisées',A:'Approfondissements',L:'Repères complémentaires',P:'Mes questions'}
 const tabs=[['home','Aujourd’hui'],['play','S’entraîner'],['book','Réviser'],['chart','Progrès']]
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const btn=(a,l,c='',v='',attrs='')=>'<button type="button" class="'+c+'" data-a="'+a+'" data-v="'+esc(v)+'" '+attrs+'>'+l+'</button>'
@@ -367,18 +375,19 @@ function head(title,back=false){return '<div class="row">'+(back?btn('back',icon
 const nav=()=>'<nav class="tabbar" aria-label="Navigation principale"><div class="tabs">'+tabs.map(([k,l])=>btn('go',icon(k)+l,'',k,page===k?'aria-current="page"':'')).join('')+'</div></nav>'
 function panel(title,body,sub=false){
  let el=$('#sheet')
+ rememberScroll();const wasOpen=el.open
  if(!el.open){logTime();modalReturn=document.activeElement;el.showModal();history.pushState({panel:true},'')}
  else if(sub)modalStack.push({nodes:[...el.childNodes],y:el.scrollTop,focus:document.activeElement})
  el.innerHTML='<header class="sheethead row"><h2 id="sheetTitle" tabindex="-1">'+esc(title)+'</h2>'+ib('close',modalStack.length?'back':'no',modalStack.length?'Retour':'Fermer')+'</header><div class="sheetbody">'+body+'</div>'
- el.scrollTop=0;$('#sheetTitle').focus({preventScroll:true});pauseTime=0
+ stageSheet(wasOpen,sub);el.scrollTop=0;$('#sheetTitle').focus({preventScroll:true});pauseTime=0
 }
 function closeSheet(full=false,pop=false){
  let el=$('#sheet');if(!el.open)return
- let studied=!!el.querySelector('.cardDesk,[data-a=finishDeck]')
- if(modalStack.length&&!full){let m=modalStack.pop();el.replaceChildren(...m.nodes);el.scrollTop=m.y;m.focus?.focus({preventScroll:true});return}
- modalStack=[];el.close();el.replaceChildren();if(modalReturn?.isConnected)modalReturn.focus({preventScroll:true})
+ rememberScroll();let studied=!!el.querySelector('.cardDesk,[data-a=finishDeck],.course')||readingChanged
+ if(modalStack.length&&!full){let m=modalStack.pop();el.replaceChildren(...m.nodes);el.scrollTop=m.y;restoreLayer();m.focus?.focus({preventScroll:true});return}
+ readingChanged=false;modalStack=[];el.close();el.replaceChildren();if(modalReturn?.isConnected)modalReturn.focus({preventScroll:true})
  if(!pop&&history.state?.panel)history.replaceState({page,id:current},'')
- if(studied&&!full&&!active()&&['home','book','chart'].includes(page)){
+ if(studied&&!full&&['home','book','chart','catalogue'].includes(page)){
   let a=modalReturn?.dataset?.a,v=modalReturn?.dataset?.v
   update();render(scrollY);all('[data-a]').find(b=>b.dataset.a===a&&b.dataset.v===v)?.focus({preventScroll:true})
  }
@@ -392,7 +401,7 @@ function go(p,id='',back=false){
  page=p;current=id;render(back||tabs.some(x=>x[0]===p)?scrolls[p]||0:0)
 }
 window.onpopstate=e=>{
- if($('#sheet').open){closeSheet(true,true);return}
+ if($('#sheet').open){if(modalStack.length){closeSheet();history.pushState({panel:true},'')}else closeSheet(false,true);return}
  let t=e.state?.page||'home'
  if(active()?.deadline){if(expired())return;exitQuiz();return}
  if(page==='quiz'){go('home','',true);return}
@@ -400,15 +409,15 @@ window.onpopstate=e=>{
  go(t,e.state?.id||'',true)
 }
 function render(y=0){
- let previous=$('.shelf')?.scrollLeft||0,el=$('#app'),prior=el.dataset.view,oldMeter=$('.quiztop .meter i')?.style.width;el.dataset.view=page;el.className=page==='quiz'?'play':page==='chart'||page==='result'?'wide':''
- let builder={home,quiz:question,result:summary,play:training,book:library,chart:progress,settings:settingsPage}[page]||home
+ let previous=$('.shelf')?.scrollLeft||0,el=$('#app'),prior=el.dataset.view,oldMeter=$('.quiztop .meter i')?.style.width;el.dataset.view=page;el.className=page==='quiz'?'play':page==='chart'||page==='analysis'||page==='result'?'wide':''
+ let builder={home,quiz:question,result:summary,play:training,book:library,chart:progress,settings:settingsPage,catalogue:catalogue,analysis:analysisPage}[page]||home
  let warn=notice?'<div class="brief row" role="alert">'+esc(notice)+btn('export','Exporter','link')+'</div>':''
  el.innerHTML=warn+builder()+(tabs.some(x=>x[0]===page)?nav():'')
  if(previous&&$('.shelf'))$('.shelf').scrollLeft=previous
  let bar=$('.tabbar');if(bar)moveTab(prior);if(prior!==page&&y===0)el.classList.add('landing');if(page==='quiz'&&oldMeter&&prior==='quiz'){let m=$('.quiztop .meter i');if(m&&m.style.width!==oldMeter){m.style.setProperty('--from',parseFloat(oldMeter)/parseFloat(m.style.width));m.classList.add('advance')}}if(bar)root.style.setProperty('--bar',bar.offsetHeight+'px')
  if(page==='quiz'){ticker();restartTime();document.querySelector('.question')?.focus({preventScroll:true})}
  else pauseTime=0
- scrollTo(0,y);offlineUI()
+ scrollTo(0,y);motionPage(prior);offlineUI()
 }
 function reason(q){
  const r=st.concepts[q.c];return AC.review(r)?'Erreur à vérifier':r.unfinished?'Réponse à terminer':r.doubt?'Doute à lever':r.overdue?'Rappel prévu':'À découvrir'
@@ -424,28 +433,26 @@ function autoConfig(){
 }
 function week(){
  let today=new Date(),start=new Date();start.setDate(today.getDate()-(today.getDay()+6)%7)
- let n=0,html='',q=0
+ let n=0,html='',q=0,cards=0;let cardDays={}
+ for(let a of D.cards)cardDays[stamp(a.at)]=(cardDays[stamp(a.at)]||0)+1
  for(let i=0;i<7;i++){
-  let t=stamp(start),v=st.days[t]||0;n+=+!!v;q+=v
-  html+='<span class="'+(t===stamp(today)?'today ':'')+(v?'hit':'')+'" aria-label="'+date(start)+' · '+nq(v)+'"><span>'+['Lu','Ma','Me','Je','Ve','Sa','Di'][i]+'</span><b>'+(v?icon('ok'):start.getDate())+'</b></span>';start.setDate(start.getDate()+1)
+  let t=stamp(start),k=cardDays[t]||0,v=st.days[t]||0;n+=+!!(v+k);q+=v;cards+=k
+  html+='<span class="'+(t===stamp(today)?'today ':'')+(v+k?'hit':'')+'" aria-label="'+date(start)+' · ' +nq(v)+' · '+plural(k,'carte')+'"><span>'+['Lu','Ma','Me','Je','Ve','Sa','Di'][i]+'</span><b>'+(v+k?icon('ok'):start.getDate())+'</b></span>';start.setDate(start.getDate()+1)
  }
- return '<div class="row"><h2>Cette semaine</h2>'+btn('go','Mes progrès '+icon('right'),'link small','chart')+'</div><div class="box"><div class="week">'+html+'</div><small class="top">'+(n?plural(n,'jour')+' de pratique · '+nq(q):'Ta première réponse marquera ta journée.')+'</small></div>'
+ return '<div class="row"><h2>Cette semaine</h2>'+btn('go','Mes progrès '+icon('right'),'link small','chart')+'</div><div class="box"><div class="week">'+html+'</div><small class="top">'+(n?plural(n,'jour')+' de pratique'+(q?' · '+nq(q):'')+(cards?' · '+plural(cards,'carte'):''):'Ta première réponse marquera ta journée.')+'</small></div>'
 }
 function home(){
  let s=active(),a=autoConfig(),pool=national(),due=unique(pool.filter(q=>st.concepts[q.c].overdue).map(q=>q.c)),weak=unique(pool.filter(q=>['Fragile','À réactiver'].includes(st.concepts[q.c].state)||AC.review(st.concepts[q.c])||st.concepts[q.c].doubt).map(q=>q.c)),fresh=pool.filter(q=>!st.questions[q.id].shown),days=remaining()
  let n=s?s.plan.length-s.events.length+(evt().done?0:1):a.count,mins=Math.max(1,Math.round(a.seconds*n/60))
  let text=s?s.mode==='endless'?'Question '+s.events.length+' · arrête-toi quand tu veux.':modes[s.mode]+' · question '+s.events.length+' sur '+s.plan.length:due.length?plural(due.length,'notion')+' à revoir, puis de nouveaux cas.':focusTheme.length?focusTheme.join(' · '):st.events.length?fresh.length?'Découvre de nouvelles notions entre deux rappels.':'Entretiens tes acquis avec des cas variés.':n>=8?'Un premier tour des huit thèmes, à ton rythme.':'Une courte séance pour découvrir les premiers thèmes.'
  let hero=cover(s,n,mins,text)
- let next=Object.values(st.concepts).filter(f=>f.due>Date.now()).sort((a,b)=>a.due-b.due)[0]
- let why='<p class="small">'+(!st.events.length?'Durée estimée au premier lancement.': 'Durée indicative selon tes temps de réponse.')+'</p>'
  let dayplan=''
  if(days>=0&&days<3650){
   let available=0,d=new Date()
   for(let i=0;i<days;i++){if(D.prefs.days.includes(d.getDay()))available++;d.setDate(d.getDate()+1)}
   dayplan='<p class="brief">Entretien '+(days?'dans '+plural(days,'jour'):'aujourd’hui')+' · '+plural(available,'jour')+' de travail prévu'+(available>1?'s':'')+'. '+(days<2?'Séance courte de rappel.':available*a.count<fresh.length+due.length?'Ton temps permet surtout de couvrir les priorités.':days<=7?'Priorité aux points fragiles.':'Continue à alterner découvertes et rappels.')+'</p>'
  }
- let list='<h2>Mes priorités</h2><div class="list">'+item('due','errors',due.length?plural(due.length,'rappel')+' à faire':'Aucun rappel en attente',due.length?'Vérifie ce que tu as retenu.':next?'Prochain rappel le '+date(next.due,true):'Après ta séance, les rappels apparaîtront ici.','','cream')+item('weak','lamp',weak.length?plural(weak.length,'notion')+' à renforcer':'Mes points faibles',weak.length?'Erreurs et réponses hésitantes':'Retrouve tes erreurs et tes doutes.')+'</div>'
- return head('Aujourd’hui')+'<div class="spread"><div>'+hero+dayplan+(s?'':'<div class="quick grid">'+btn('diag',icon('target')+icon('right')+'<strong>Diagnostic</strong><small>3 formats</small>','quickcard')+btn('mode',icon('endless')+icon('right')+'<strong>Sans limite</strong><small>À ton rythme</small>','quickcard','endless')+'</div>')+ '</div><div class="agenda">'+homeLearn()+list+week()+why+(st.events.length?'<div class="list">'+item('history','time','Historique de mes séances')+'</div>':'')+'</div></div>'
+ return head('Aujourd’hui')+'<div class="spread"><div>'+hero+dayplan+(s?'':'<div class="quick grid">'+btn('diag',icon('target')+icon('right')+'<strong>Diagnostic</strong>','quickcard')+btn('instantEndless',icon('endless')+icon('right')+'<strong>Sans limite</strong>','quickcard')+'</div>')+'</div><div class="agenda">'+homeLearn()+(st.events.length||D.cards.length?week():'')+'</div></div>'
 }
 function start(c){
  if(active()){panel('Séance en cours','<p>Termine ta séance pour en démarrer une autre.</p>'+btn('resume','Reprendre','primary')+btn('finish','Terminer la séance','link'),true);return}
@@ -501,11 +508,7 @@ function question(){
  let name=multi?'Plusieurs réponses attendues':'Réponse unique'
  let choices='<fieldset class="choices" aria-labelledby="stem"><legend class="sr">'+name+'</legend>'+e.order.map((id,i)=>'<label class="choice"><input name="pick" '+(e.pick.includes(id)?'checked':'')+' type="'+(multi?'checkbox':'radio')+'" value="'+i+'"><span>'+esc(q.choices[AC.codes.indexOf(id)])+'</span></label>').join('')+'</fieldset>'
  let explanation=exam()?'':'<p class="small">'+esc(s.reasons?.[e.id]||'Séance importée')+(s.mode==='topic'&&s.events.length>1?' · '+s.events.filter(x=>x.ok).length+' / '+(s.events.length-1)+' réussies':'')+'</p>'
- return header+'<div class="enter">'+prompt+'<p class="small" id="instruction"><b>'+name+'</b> · '+(multi?'Sélectionne toutes les bonnes réponses.':'Choisis une proposition pour valider.')+'</p>'+(e.visible?choices:'<div class="box center gap">Prends un instant pour retrouver la réponse de mémoire.</div>')+explanation+'</div><footer class="controls">'+(e.visible?'<div class="row">'+(exam()?'':check('doubt','J’hésite',e.doubt))+'<span class="sub" id="picked" aria-live="polite">'+(multi?plural(e.pick.length,'choix','')+' sur 4':'')+'</span></div>'+btn('validate','Valider ma réponse','primary','',e.pick.length?'':'disabled'):btn('reveal','Voir les propositions','primary'))+'</footer>'
-}
-function source(q){
- let d=q.doc,k=d==='charte'?'charte':'livret',n=q.lp
- return '<div class="small">'+esc(origins[AC.origin(q)])+' · '+esc(q.id)+'</div>'+(q.kind==='E'?btn('read','Énoncé · '+esc(q.ref),'link','examen/'+q.p)+'<small>Choix et corrigé pédagogiques.</small>':'')+(q.kind==='P'?'<p>'+esc(q.ref)+'</p>':(q.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(q.url)+'">'+esc(q.source)+' ↗</a>':'')+(n?btn('read',icon('doc')+(q.url?'Repère · ':'')+docNames[k]+' · p. '+n,'link',k+'/'+n):'')+'<div class="small">'+(q.v===1?'Version d’origine.':q.checked?q.url?'Source consultée le 29 décembre 2026.':'Repère dans les documents intégrés · 29 décembre 2026.':'Repère documentaire de la version initiale.')+'</div>')
+ return header+'<div class="enter">'+prompt+'<p class="small" id="instruction"><b>'+name+'</b></p>'+(e.visible?choices:'<div class="box center gap">Prends un instant pour retrouver la réponse de mémoire.</div>')+explanation+'</div><footer class="controls">'+(e.visible?'<div class="row">'+(exam()?'':check('doubt','J’hésite',e.doubt))+'<span class="sub" id="picked" aria-live="polite">'+(multi?plural(e.pick.length,'choix','')+' sur 4':'')+'</span></div>'+btn('validate','Valider ma réponse','primary','',e.pick.length?'':'disabled'):btn('reveal','Voir les propositions','primary'))+'</footer>'
 }
 const note=q=>'<label>Ma note privée<textarea data-note="'+esc(q.id)+'" maxlength="1800" placeholder="Un repère à retenir…">'+esc(D.notes[q.id])+'</textarea></label>'
 const multiAnswer=q=>q.key.length>1
@@ -519,41 +522,38 @@ function feedback(q,e,live=false){
  }).join('')
  let explain=fail.length?q.explain?.[AC.codes.indexOf(fail[0])]:miss.length?q.explain?.[AC.codes.indexOf(miss[0])]:q.d
  if(explain===q.a||explain?.endsWith(' '+q.a)||explain===q.a+' '+q.d)explain=q.d
- return '<div class="verdict '+tone+'" '+(live?'id="verdict" role="status" tabindex="-1"':'')+'>'+icon(e.ok?'ok':fail.length?'no':'plus')+verdict+'</div><strong>'+esc(q.q)+'</strong><div class="choices top">'+cards+'</div><p>'+esc(explain||q.d)+'</p><div class="brief gap illustrated">'+(extraArt[q.free?.n]!==undefined||relevantLesson(q)?photo(extraArt[q.free?.n]??lessonFor(q).art,'','visualHint'):art(motif[q.t]))+'<div class="eyebrow">'+icon('lamp')+'À retenir</div><p>'+esc(q.a)+'</p></div>'+learnLink(q)+source(q)+'<details class="box"><summary>Comprendre chaque choix</summary>'+choiceNotes(q,e)+(q.original&&q.original!==q.q?'<h3>Énoncé d’origine</h3><p>'+esc(q.original)+'</p>':'')+'<h3>Repère documentaire</h3><p>'+esc(q.d)+'</p>'+note(q)+(e.due?'<p>Rappel du '+date(e.due,true)+'</p><small>'+esc(e.why)+'</small>':'')+'</details>'
+ return '<div class="verdict '+tone+'" '+(live?'id="verdict" role="status" tabindex="-1"':'')+'>'+icon(e.ok?'ok':fail.length?'no':'plus')+verdict+'</div><strong>'+esc(q.q)+'</strong><div class="choices top">'+cards+'</div><p>'+esc(explain||q.d)+'</p><div class="brief gap illustrated">'+(extraArt[q.free?.n]!==undefined||relevantLesson(q)?visualFor(q,'visualHint'):art(motif[q.t]))+'<div class="eyebrow">'+icon('lamp')+'À retenir</div><p>'+esc(q.a)+'</p></div>'+learnLink(q)+'<details class="box"><summary>Comprendre chaque choix</summary>'+choiceNotes(q,e)+'<h3>Explication</h3><p>'+esc(q.d)+'</p>'+note(q)+(e.due?'<p>Rappel du '+date(e.due,true)+'</p><small>'+esc(e.why)+'</small>':'')+'</details>'
 }
 function summary(){
  let s=D.sessions.find(x=>x.uid===current&&x.end);if(!s)return head('Bilan',true)+btn('go','Aujourd’hui','primary','home')
  let {ok,total,answered,groups}=AC.result(s,by),failed=s.events.filter(e=>e.done&&!e.ok),missed=s.events.filter(e=>!e.done).length
  let focus=unique(s.events.filter(e=>e.done&&(!e.ok||e.doubt)).map(e=>by.get(e.id).c)).slice(0,3)
- let score='<section class="hero resultHero">'+art(1,'view')+'<div class="eyebrow">'+icon('target')+esc(s.diag?'Diagnostic':modes[s.mode])+' · '+methodName(s.method)+'</div><h2 class="score">'+ok+' / '+total+'</h2><b>'+ (total?pct(ok,total)+' de réussite':'Aucune validation')+'</b><p>'+answered+' validée'+(answered>1?'s':'')+' · '+pct(ok,answered)+' sur les réponses validées.</p>'+(s.deadline?'<p>'+(s.reason==='expired'?'Temps écoulé. ':'')+missed+' sans validation · '+(s.plan.length-s.events.length)+' jamais affichée(s).</p>':'')+'</section>'
+ let score='<section class="hero resultHero">'+art(1,'view')+'<div class="eyebrow">'+icon('target')+esc(s.diag?'Diagnostic':modes[s.mode])+' · '+methodName(s.method)+'</div><h2 class="score">'+ok+' / '+total+'</h2><b>'+ (total?pct(ok,total)+' de réussite':'Aucune validation')+'</b><p>'+answered+' réponse'+(answered>1?'s':'')+' validée'+(answered>1?'s':'')+'.</p>'+(s.deadline?'<p>'+(s.reason==='expired'?'Temps écoulé. ':'')+missed+' sans validation · '+(s.plan.length-s.events.length)+' jamais affichée(s).</p>':'')+'</section>'
  let takeaway=s.events.find(e=>e.done&&(!e.ok||e.doubt))||s.events.find(e=>e.done)
  let more=takeaway?'<h2>À retenir</h2><p>'+esc(qOf(takeaway).a)+'</p>':''
- let priorities=focus.length?'<h2>À reprendre</h2><div class="list">'+focus.map(c=>{let q=by.get(s.events.find(e=>by.get(e.id).c===c).id);return item('fiche','book',q.title||q.s,st.concepts[c].due?'Rappel le '+date(st.concepts[c].due,true):'À revoir',q.id)}).join('')+'</div>':''
+ let priorities=focus.length?'<h2>À reprendre</h2><div class="list">'+focus.map(c=>{let q=by.get(s.events.find(e=>by.get(e.id).c===c).id);return learnLink(q)}).join('')+'</div>':''
  let cta=failed.length?btn('retry','Revoir mes erreurs '+icon('arrow'),'primary gap',s.uid):btn('go','Retour à l’accueil','primary gap','home')
- let details='<h2>Par thème</h2><div class="box">'+Object.entries(groups).map(([k,g])=>bar(k,g.ok,g.total)).join('')+'</div>'
- let rel='<h2>Relire la séance</h2><div class="segment">'+[['','Tout'],['wrong','Erreurs'],['doubt','Doutes'],['empty','Sans réponse']].map(([k,l])=>btn('review',l,replay===k?'on':'',k)).join('')+'</div><div class="list top">'+(s.plan.map((id,i)=>{
+ let details='<details class="box gap"><summary>Par thème</summary><div class="box">'+Object.entries(groups).map(([k,g])=>bar(k,g.ok,g.total)).join('')+'</div></details>'
+ let rel='<details class="box summaryList" '+(replay||s.mode==='exam'?'open':'')+'><summary>Relire la séance</summary><div class="segment">'+[['','Tout'],['wrong','Erreurs'],['doubt','Doutes'],['empty','Sans réponse']].map(([k,l])=>btn('review',l,replay===k?'on':'',k)).join('')+'</div><div class="list top">'+(s.plan.map((id,i)=>{
  let e=s.events[i],q=e?qOf(e):by.get(id)
  if(replay==='wrong'&&(!e?.done||e.ok)||replay==='doubt'&&!e?.doubt||replay==='empty'&&e?.done)return ''
  return item(e?.done?'detail':'one',e?.done?e.ok?'ok':'no':'play',s.method==='free'?Oral.grid(q).prompt:q.q,e?.done?(e.grade?gradeTitle(e):e.ok?'Réussie':'Erreur')+(e.doubt?' · hésitation':''):e?'À terminer':'Jamais affichée',e?.done?s.uid+'/'+i:id,e?.done?e.ok?'mint':'pink':'')
- }).join('')||'<p class="box">Aucune réponse dans ce filtre. Essaie « Tout ».</p>')+'</div>'
+ }).join('')||'<p class="box">Aucune réponse dans ce filtre. Essaie « Tout ».</p>')+'</div></details>'
  return head('Mon bilan',true)+'<div class="two"><div>'+score+sessionBreakdown(s)+cta+(s.diag?'<p>Ce diagnostic donne une piste à confirmer, thème par thème.</p>':'')+more+priorities+'</div><div>'+details+rel+'</div></div>'+btn('go','Aujourd’hui','link gap','home')
 }
 function bar(label,n,total){return '<div class="gap"><div class="row"><span>'+esc(label)+'</span><strong>'+n+' / '+total+'</strong></div>'+meter(n,total)+'</div>'}
 
 
-const guides={endless:'Enchaîne les questions sans chronomètre. Termine quand tu veux.',exam:'Teste ta mémoire avec un chronomètre. Correction au bilan.',topic:'Choisis les thèmes, la difficulté et la provenance.',errors:'Revois les erreurs, les doutes et les rappels échus.',new:'Découvre uniquement des énoncés jamais affichés.',smart:'Alterne rappels, nouveautés et consolidation.'}
+const guides={endless:'Enchaîne les questions sans chronomètre. Termine quand tu veux.',exam:'Teste ta mémoire avec un chronomètre. Correction au bilan.',topic:'Choisis tes préférences.',errors:'Revois les erreurs, les doutes et les rappels échus.',new:'Découvre uniquement des énoncés jamais affichés.',smart:'Alterne rappels, nouveautés et consolidation.'}
 const format=(opts,a,x)=>'<div class="segment">'+opts.map(([k,l])=>btn(a,esc(l),'',k,'aria-pressed="'+(String(x)===String(k))+'"')).join('')+'</div>'
 const shortMinutes=[3,5,10,20].map(v=>[v,v+' min'])
 const int=(x,min,max)=>Math.min(max,Math.max(min,parseInt(x)||min))
 const pref=(key,label,type='number',attrs='')=>'<label>'+label+'<input id="'+key+'" type="'+type+'" '+attrs+' value="'+esc(D.prefs[key])+'"></label>'
 
-function training(){
- return head('S’entraîner')+methodBar(true)+(active()?'<div class="box gap">Séance en pause'+btn('resume','Reprendre','primary top')+btn('finish','Terminer','link')+'</div>':'')+'<div class="list modes">'+item('general','smart','Entraînement général','Tous les thèmes, avec ou sans chronomètre.')+item('timed','time','Contre la montre','Temps limité et correction immédiate.')+Object.keys(modes).map(k=>item('mode',k,modes[k],guides[k]+' '+AC.filter(db,st,{mode:k},D).length+' questions.',k,k==='errors'?'cream':k==='smart'?'mint':'')).join('')+'</div><h2>Parcours ciblés</h2><div class="list">'+item('weak','lamp','Points faibles','Notions fragiles, cartes difficiles et oublis')+item('missed','errors','Mes erreurs','Toutes les erreurs à corriger, même récentes')+item('favorites','star','Mes favoris',nq(D.fav.length))+item('diag','target','Diagnostic','Court · Moyen · Complet')+item('pending','play','À terminer','Reprendre un énoncé vu sans validation')+'</div><p class="small gap">Les tests mesurent ta mémorisation. L’entretien d’assimilation est un échange oral.</p>'
-}
 function filters(c,cls=''){
  let subs=unique(db.filter(q=>!q.archived&&(!c.themes?.length||c.themes.includes(q.t))).map(q=>q.s)).sort((a,b)=>a.localeCompare(b,'fr'))
  return '<div class="stack '+cls+'">'+
- '<details><summary>Thèmes · '+(c.themes?.length||'Tous')+'</summary>'+themes.map((x,i)=>check('theme'+i,x,c.themes?.includes(x),'data-theme="'+i+'"')).join('')+'</details><details><summary>Sous-thèmes · '+(c.subs?.length||'Tous')+'</summary>'+subs.map((x,i)=>check('sub'+i,x,c.subs?.includes(x),'data-sub="'+esc(x)+'"')).join('')+'</details>'+select('level','Difficulté',levels.map((x,i)=>[i,x]),c.level||0)+select('origin','Origine',[['','Toutes les origines'],['O','Tous les énoncés officiels'],...Object.entries(origins)],c.origin)+check('onlyfav','Mes favoris uniquement',c.fav)+'</div>'
+ '<details><summary>Thèmes · '+(c.themes?.length||'Tous')+'</summary>'+themes.map((x,i)=>check('theme'+i,x,c.themes?.includes(x),'data-theme="'+i+'"')).join('')+'</details><details><summary>Sous-thèmes · '+(c.subs?.length||'Tous')+'</summary>'+subs.map((x,i)=>check('sub'+i,x,c.subs?.includes(x),'data-sub="'+esc(x)+'"')).join('')+'</details>'+select('level','Difficulté',levels.map((x,i)=>[i,x]),c.level||0)+select('origin','Type de question',[['','Tous les types'],['O','Questions de base'],...Object.entries(origins)],c.origin)+check('onlyfav','Mes favoris uniquement',c.fav)+'</div>'
 }
 function getFilters(c){
  let val=id=>$('#'+id).value
@@ -566,7 +566,7 @@ function configure(mode,override=null,adapt=false){
  let c=config
  panel(adapt?'Adapter ma séance':c.timed?'Contre la montre':c.weak?'Points faibles':c.onlyMiss?'Mes erreurs':modes[mode],methodBar()+'<div id="configure" class="stack"><p class="sub">'+(c.timed?'Le temps de lecture des corrections est inclus. Le chronomètre continue si tu quittes l’application.':c.weak?'Notions à renforcer, y compris les cartes difficiles.':c.onlyMiss?'Questions ratées encore à corriger.':guides[mode])+'</p>'+(mode==='exam'||c.timed?'<label>Chronomètre en minutes<input type="number" inputmode="numeric" id="minutes" min="1" max="240" value="'+c.minutes+'"></label>':'<b>Temps disponible</b>'+format(shortMinutes,'duration',c.byTime||adapt?c.minutes:0))+
  '<label>Nombre de questions<input type="number" inputmode="numeric" min="1" max="10000" id="count" value="'+c.count+'"></label>'+(c.timed?check('timingOff','Enlever le chronomètre',false):'')+(mode==='errors'?check('early','Anticiper un contrôle à venir',c.early):'')+
- '<div id="forecast" class="brief" aria-live="polite"></div><button type="button" class="primary" data-a="launch">Démarrer la séance</button>'+filters(c)+btn('launch','Commencer avec ces filtres','tint')+btn('clearConfig','Élargir à tout le parcours national','link')+'</div>')
+ '<div id="forecast" class="brief" aria-live="polite"></div><details class="moreFilters"><summary>Thèmes et filtres</summary>'+filters(c)+'</details>'+btn('launch','Commencer','primary')+btn('clearConfig','Réinitialiser','link')+'</div>')
  if(mode==='endless'){$('#configure .segment')?.remove();$('#configure b')?.remove();$('#count').parentNode.hidden=true;c.count=12;c.byTime=false;$('#count').value=12}
  if(adapt)c.byTime=true;forecast()
 }
@@ -580,12 +580,12 @@ function forecast(){
  let size=Math.min(n,c.count),min=Math.max(1,Math.round(est.seconds*size/60))
  let allPool=AC.filter(db,st,{...c,mode:'topic'},D),global=national(),seen=qs=>qs.filter(q=>st.questions[q.id].shown).length
  let next=allPool.map(q=>st.concepts[q.c].due).filter(x=>x>Date.now()).sort((a,b)=>a-b)[0]
- let empty=c.mode==='errors'?'Aucune erreur à revoir maintenant. '+(next?'Prochain contrôle le '+date(next,true)+'. Active l’anticipation pour réviser plus tôt.':'Essaie une série de découverte.'):c.mode==='new'&&allPool.length?'Tu as vu toutes les questions de cette sélection. Change de thème ou révise tes acquis.':'Aucune question. Élargis le thème, l’origine ou la difficulté.'
+ let empty=c.mode==='errors'?'Aucune erreur à revoir maintenant. '+(next?'Prochain contrôle le '+date(next,true)+'. Active l’anticipation pour réviser plus tôt.':'Essaie une série de découverte.'):c.mode==='new'&&allPool.length?'Tu as vu toutes les questions de cette sélection. Change de thème ou révise tes acquis.':'Aucune question. Élargis le thème, le type ou la difficulté.'
  $('#forecast').innerHTML=(size?'<strong>'+nq(size)+' · '+(c.mode==='exam'||c.timed?c.minutes+' min':'≈ '+min+' min')+'</strong><small>'+n+' questions disponibles'+(c.count>n?' · séance réduite au maximum sans doublon':'')+'</small>':empty+btn('discover','Changer de mode','link'))+(c.mode==='new'?'<small>Vues dans la sélection · '+seen(allPool)+' / '+allPool.length+'<br>Socle national · '+seen(global)+' / '+global.length+'</small>':'')
  if(c.mode==='endless'&&n)$('#forecast').textContent=n+' questions dans ta sélection. Un nouveau tour commence une fois tous les énoncés parcourus.'; all('[data-a=launch]').forEach(x=>x.disabled=!size)
 }
-function library(){
- return head('Réviser')+shelf()+'<div class="list">'+item('docs','doc','Documents de référence','Livret, Charte et liste officielle · 97 pages')+item('comparisons','topic','À ne pas confondre','Dates, institutions et situations voisines')+'</div><h2 id="catalogue">Toutes les fiches</h2>'+methodBar()+'<label class="sr" for="find">Rechercher un énoncé ou une notion</label><input id="find" type="search" placeholder="Rechercher une notion, un mot…" value="'+esc(lib.term)+'"><div class="row">'+btn('filters',icon('gear')+'Filtres et tri','link')+btn('editor',icon('plus')+'Créer un QCM','link')+'</div><div id="libraryList">'+libraryList()+'</div>'
+function catalogue(){
+ return subHead('Questions','book')+''+methodBar()+'<label class="sr" for="find">Rechercher un énoncé ou une notion</label><input id="find" type="search" placeholder="Rechercher une notion, un mot…" value="'+esc(lib.term)+'"><div class="row">'+btn('filters',icon('gear')+'Filtres et tri','link')+btn('editor',icon('plus')+'Créer un QCM','link')+'</div><div id="libraryList">'+libraryList()+'</div>'
 }
 function libraryList(){
  let a=AC.filter(db,st,lib,D),r=q=>st.questions[q.id]
@@ -597,7 +597,7 @@ function libraryList(){
  let groups=unique(a.map(q=>q.c)),n=a.length;filterList=a.map(q=>q.id)
  lib.page=Math.min(lib.page,Math.max(0,Math.ceil(n/16)-1))
  let i=lib.page*16
- return '<p class="sub">'+nq(n)+' · '+plural(groups.length,'notion')+'</p>'+(n?btn('deckSelection',icon('cards')+'Cartes de cette sélection','tint top')+btn('selection','Réviser la sélection '+icon('arrow'),'primary gap')+'<div class="list">'+a.slice(i,i+16).map(q=>item('fiche',D.fav.includes(q.id)?'star':'book',D.prefs.method==='free'?Oral.grid(q).prompt:q.q,q.t+' · '+q.s+' · '+st.concepts[q.c].state,q.id)).join('')+'</div><div class="row gap">'+btn('paging',icon('back')+'Avant','link','-1',i?'':'disabled')+'<span>'+ (lib.page+1)+' / '+Math.ceil(n/16)+'</span>'+btn('paging','Suite'+icon('arrow'),'link','1',i+16>=n?'disabled':'')+'</div>':'<p>Aucun résultat pour cette recherche.</p>')+btn('clearLib','Effacer les filtres','link')
+ return '<p class="sub">'+nq(n)+' · '+plural(groups.length,'notion')+'</p>'+(n?btn('deckSelection',icon('cards')+'Cartes de cette sélection','tint top')+btn('selection','Réviser la sélection '+icon('arrow'),'primary gap')+'<div class="list">'+a.slice(i,i+16).map(q=>item('fiche',D.fav.includes(q.id)?'star':'book',D.prefs.method==='free'?Oral.grid(q).prompt:q.q,q.t+' · '+q.s+' · '+st.concepts[q.c].state,q.id)).join('')+'</div>'+(n>16?pager('paging',lib.page,Math.ceil(n/16)):''):'<p>Aucun résultat pour cette recherche.</p>')+btn('clearLib','Effacer les filtres','link')
 }
 function rerun(){lib.page=0;$('#libraryList').innerHTML=libraryList()}
 function fiche(id){
@@ -606,7 +606,7 @@ function fiche(id){
  let f=st.concepts[q.c],related=db.filter(x=>x.c===q.c&&!x.hold&&!x.archived)
  D.reads.push({id,at:Date.now()});st.concepts[q.c].read=Date.now();save(null,false,true)
  let tip=q.d===q.a?q.tip||q.explain?.[q.key.length]||q.d:q.d
- panel('Fiche de révision','<div class="row"><span class="eyebrow">'+esc(q.t)+'</span>'+favButton(q)+'</div>'+lessonMedia(q)+'<h2>'+esc(q.title||q.s)+'</h2><p>'+esc(q.a)+'</p><div class="brief gap"><strong>Exemple</strong><p>'+esc(q.example||Oral.grid(q).prompt)+'</p>'+esc(q.example?(q.exampleAnswer||q.d):Oral.grid(q).answer)+'</div><h3>Pour aller plus loin</h3><p>'+esc(tip)+'</p><p class="small">'+esc(f.state)+(st.sizes[q.c]===1?' · Transfert à confirmer':'')+' · La lecture seule ne valide aucun acquis.</p>'+learnLink(q,false)+methodBar()+btn('family','Me tester '+icon('arrow'),'primary gap',id)+source(q)+'<details><summary>Ma note</summary>'+note(q)+'</details>'+(q.kind==='P'&&!q.archived?btn('editor','Modifier ce QCM','link',id)+btn('archive','Archiver','danger',id):'')+(related.length>1?'<h3>Autres formulations</h3><div class="list">'+related.filter(x=>x.id!==id).map(x=>item('one','play',x.q,'Me tester',x.id)).join('')+'</div>':'')+'<p class="small">Une réussite moins de 24 h après cette lecture ne renforce pas le niveau durable.</p>',true)
+ panel('Fiche de révision','<div class="row"><span class="eyebrow">'+esc(q.t)+'</span>'+favButton(q)+'</div>'+lessonMedia(q)+'<h2>'+esc(q.title||q.s)+'</h2><p>'+esc(q.a)+'</p><div class="brief gap"><strong>Exemple</strong><p>'+esc(q.example||Oral.grid(q).prompt)+'</p>'+esc(q.example?(q.exampleAnswer||q.d):Oral.grid(q).answer)+'</div><h3>Pour aller plus loin</h3><p>'+esc(tip)+'</p><p class="small">'+esc(f.state)+(st.sizes[q.c]===1?' · Transfert à confirmer':'')+' · La lecture seule ne valide aucun acquis.</p>'+learnLink(q,false)+'<div class="practice">'+methodBar()+btn('family','Me tester '+icon('arrow'),'primary',id)+'</div><details><summary>Ma note</summary>'+note(q)+'</details>'+(q.kind==='P'&&!q.archived?btn('editor','Modifier ce QCM','link',id)+btn('archive','Archiver','danger',id):'')+(related.length>1?'<details><summary>Autres formulations</summary><div class="list">'+related.filter(x=>x.id!==id).map(x=>item('one','play',x.q,'Me tester',x.id)).join('')+'</div></details>':'')+'<p class="small">Une réussite moins de 24 h après cette lecture ne renforce pas le niveau durable.</p>',true)
 }
 const compareSets=[
  ['Bâtiments scolaires','École publique → commune. Collège → département. Lycée → région. L’État organise les programmes nationaux.',[64,65,282]],
@@ -618,45 +618,27 @@ const compareSets=[
  ['Assemblée et Sénat','Les députés sont élus au suffrage direct. Les sénateurs sont élus au suffrage indirect. Les deux chambres participent au vote de la loi.',[52,53,60]],
 ]
 function comparisons(){panel('À ne pas confondre',compareSets.map(([title,desc],i)=>'<details class="box"><summary>'+title+'</summary><p>'+desc+'</p>'+btn('compareTest','Me tester','link',i)+'</details>').join(''))}
-function reader(key){
- let [doc,p]=key.split('/'),total={livret:83,charte:3,examen:11}[doc],i=int(p||docPage[doc],1,total)
- let name=doc+'-'+('0'+i).slice(-2),src='./docs/'+name+'.webp'
- if(standalone&&fac){
-  const block=$('#pictures').textContent,begin=block.indexOf('"'+doc+'":[')
-  let pos=begin;for(let j=0;j<i;j++)pos=block.indexOf('data:image/',pos+1)
-  src=block.slice(pos,block.indexOf('"',pos)).replaceAll('\\/','/')
- }
- let nums=Array.from({length:total},(_,j)=>{let key=doc+'-'+('0'+(j+1)).slice(-2);return [j+1,(j+1)+' · '+(HEADINGS[key]||docNames[doc])]})
- let openNew=!$("#reader")
- const related=BANK.filter(q=>q.lp===i&&(q.doc==='charte'?'charte':'livret')===doc)
- const revision=related.length?'<details class="guide"><summary>Repères de révision · '+related.length+'</summary>'+related.map(q=>'<p><b>'+esc(q.id)+'</b> · '+esc(q.a)+'</p>').join('')+'</details>':''
- const structured=doc==='examen'||doc==='livret'&&[18,21,38,69].includes(i)
- const label=doc==='examen'?'Énoncés d’origine classés par ligne. La page originale conserve la présentation du ministère.':structured?'Synthèse de lecture. Consulte la page originale pour le détail du schéma.':'Texte reconnu automatiquement. Accents, colonnes et chiffres parfois incertains. Vérifie la page originale pour les cartes et les tableaux.'
- docPage[doc]=i
- panel(docNames[doc],'<div id="reader" data-doc="'+doc+'">'+select('pageNo','Sommaire · page '+i+' sur '+total,nums,i)+'<div class="row gap">'+btn('pageStep',icon('back'),'round',-1,i===1?'disabled aria-label="Précédente"':'aria-label="Précédente"')+btn('fac',fac?'Lecture texte':'Page originale','link')+btn('pageStep',icon('arrow'),'round',1,i===total?'disabled aria-label="Suivante"':'aria-label="Suivante"')+'</div>'+(fac?'<div class="row">'+btn('zoom','−','round',-1,'aria-label="Réduire"')+'<span>'+Math.round(zoom*100)+' %</span>'+btn('zoom','+','round',1,'aria-label="Agrandir"')+'</div><div class="scan"><img alt="Page '+i+'" style="width:'+zoom*100+'%" src="'+src+'"></div>':'<p class="small">'+label+'</p>'+revision+'<div class="ocr box">'+esc(TEXTS[name]||'Page illustrée. Consulte la page originale.')+'</div>')+'</div>',openNew)
- $('#reader img')?.addEventListener('error',()=>$('.scan').textContent='Page indisponible. Reprends le téléchargement dans Réglages.')
-}
 function editor(id){
  const q=id?by.get(id):null;if(q&&q.kind!=='P')return
- panel(id?'Modifier le QCM':'Nouveau QCM','<form class="stack" id="own" data-id="'+esc(id)+'">'+select('ownTheme','Thème',themes,q?.t)+select('ownLevel','Difficulté',levels.slice(1).map((x,i)=>[i+1,x]),q?.level||1)+'<label>Énoncé<textarea required maxlength="600" name="stem">'+esc(q?.q)+'</textarea></label><p>Coche chaque bonne réponse.</p>'+AC.codes.map((k,i)=>'<div class="row"><input type="checkbox" name="key" aria-label="Choix '+(i+1)+' correct" value="'+k+'" '+(q?.key.includes(k)?'checked':'')+'><input required name="opt" aria-label="Proposition '+(i+1)+'" maxlength="450" value="'+esc(q?.choices[i])+'"></div>').join('')+'<label>Explication<textarea name="why" maxlength="1500" required>'+esc(q?.d)+'</textarea></label><label>Source<input required maxlength="300" name="ref" value="'+esc(q?.ref)+'"></label><p id="ownError" role="alert"></p><button class="primary">Enregistrer</button></form>',true)
+ panel(id?'Modifier le QCM':'Nouveau QCM','<form class="stack" id="own" data-id="'+esc(id)+'">'+select('ownTheme','Thème',themes,q?.t)+select('ownLevel','Difficulté',levels.slice(1).map((x,i)=>[i+1,x]),q?.level||1)+'<label>Énoncé<textarea required maxlength="600" name="stem">'+esc(q?.q)+'</textarea></label><p>Coche chaque bonne réponse.</p>'+AC.codes.map((k,i)=>'<div class="row"><input type="checkbox" name="key" aria-label="Choix '+(i+1)+' correct" value="'+k+'" '+(q?.key.includes(k)?'checked':'')+'><input required name="opt" aria-label="Proposition '+(i+1)+'" maxlength="450" value="'+esc(q?.choices[i])+'"></div>').join('')+'<label>Explication<textarea name="why" maxlength="1500" required>'+esc(q?.d)+'</textarea></label><p id="ownError" role="alert"></p><button class="primary">Enregistrer</button></form>',true)
 }
 function archive(id){
  const q=by.get(id)
  if(q?.kind!=='P'||(active()?.plan.includes(id)||active()?.eligible?.includes(id)))throw Error('Termine la séance avant de modifier cette question.')
- q.archived=true;D.fav=D.fav.filter(x=>x!==id)
+ if(D.study.deck?.queue.includes(id))delete D.study.deck;q.archived=true;D.fav=D.fav.filter(x=>x!==id)
 }
 function ownSubmit(form){
  let data=new FormData(form),id=form.dataset.id
  try{
-  let q=personal({q:data.get('stem').trim(),id:'P-'+idgen(),ref:data.get('ref').trim(),d:data.get('why').trim(),choices:data.getAll('opt').map(x=>x.trim()),key:data.getAll('key'),t:$('#ownTheme').value,level:+$('#ownLevel').value})
+  let q=personal({q:data.get('stem').trim(),id:'P-'+idgen(),ref:by.get(id)?.ref||'Personnel',d:data.get('why').trim(),choices:data.getAll('opt').map(x=>x.trim()),key:data.getAll('key'),t:$('#ownTheme').value,level:+$('#ownLevel').value})
   if(db.some(x=>x.id!==id&&!x.archived&&plain(x.q)===plain(q.q)))throw Error('Cet énoncé existe déjà.')
   if(id){let fav=D.fav.includes(id);archive(id);if(fav)D.fav.push(q.id);if(D.notes[id])D.notes[q.id]=D.notes[id]}
-  D.personal.push(q);save();update();closeSheet(true);lib={...defLib(),origin:'P'};go('book');toast('Question enregistrée')
+  D.personal.push(q);save();update();closeSheet(true);lib={...defLib(),origin:'P'};go('catalogue');toast('Question enregistrée')
  }catch(e){$('#ownError').textContent=e.message}
 }
 function historyPanel(){panel('Mes séances','<div class="list">'+(D.sessions.slice().reverse().map(s=>{let r=AC.result(s,by);return item(s.end?'result':'resume',s.mode,(s.diag?'Diagnostic':modes[s.mode])+(s.target?' · ciblé':'')+' · '+methodName(s.method),date(s.start,true)+' · '+(s.end?r.ok+' / '+r.total+' · '+r.answered+' réponses':'À reprendre'),s.uid)}).join('')||'<p class="box">Commence une séance pour créer ton historique.</p>')+'</div>')}
 let indices=[]
-function progress(){
+function analysisPage(){
  indices=[];let pool=db.filter(q=>!q.archived&&!q.hold&&q.kind!=='P')
  const ids=new Set(pool.map(q=>q.id)),within=x=>!range||x.e.done>=Date.now()-day*range,events=st.events.filter(x=>ids.has(x.q.id)&&within(x)),concepts=unique(pool.map(q=>q.c)),f=q=>st.concepts[q.c]
  let link=(label,items,total=null,d=null)=>{
@@ -666,18 +648,18 @@ function progress(){
  }
  let score=(label,xs)=>{let ok=xs.filter(x=>x.e.ok).length;let h=link(label,xs.map(x=>x.q),null,xs.length?ok+' / '+xs.length+' · '+pct(ok,xs.length)+(xs.length===1?' · à confirmer':''):'Données insuffisantes');return h.replace('</small>','</small>'+meter(ok,xs.length))}
  let seen=q=>st.questions[q.id].shown,official=pool.filter(q=>q.kind==='E'),one=concepts.map(c=>pool.find(q=>q.c===c))
- let counts='<div class="list">'+link('Questions vues',pool.filter(seen),pool.length)+link('Notions rencontrées',one.filter(q=>f(q).shown),one.length)+link('Énoncés officiels distincts',official.filter(seen),official.length)+link('Maîtrise durable',one.filter(q=>f(q).state==='Maîtrisée'),one.length)+link('Transfert à confirmer',one.filter(q=>f(q).state==='Maîtrisée'&&st.sizes[q.c]===1))+link('Rappels échus',one.filter(q=>f(q).overdue))+'</div>'
+ let counts='<div class="list">'+link('Questions vues',pool.filter(seen),pool.length)+link('Notions rencontrées',one.filter(q=>f(q).shown),one.length)+link('Questions de base',official.filter(seen),official.length)+link('Maîtrise durable',one.filter(q=>f(q).state==='Maîtrisée'),one.length)+link('Transfert à confirmer',one.filter(q=>f(q).state==='Maîtrisée'&&st.sizes[q.c]===1))+link('Rappels échus',one.filter(q=>f(q).overdue))+'</div>'
  let groups=(field,fn=k=>k)=>unique(pool.map(q=>q[field])).sort().map(k=>score(fn(k),events.filter(x=>x.q[field]===k))).join('')
  let series=Array.from({length:6},(_,i)=>{let a=new Date();a.setHours(0,0,0,0);a.setDate(a.getDate()-(a.getDay()+6)%7-7*(5-i));let b=new Date(a);b.setDate(b.getDate()+7);let xs=events.filter(x=>x.e.done>=+a&&x.e.done<+b);return {a,xs,ok:xs.filter(x=>x.e.ok).length}})
  let curve='<svg class="curve" role="img" aria-label="Taux de réussite sur les six dernières semaines" viewBox="0 0 310 94"><path d="M5 88H305" stroke="var(--line)"/>'+series.map(({xs,ok},i)=>{let x=10+i*58,y=85-76*ok/xs.length,p=series[i-1];return xs.length?(p?.xs.length?'<path d="M'+(x-58)+' '+(85-76*p.ok/p.xs.length)+'L'+x+' '+y+'"/>':'')+'<circle cx="'+x+'" cy="'+y+'" r="4" fill="currentColor"/>':''}).join('')+'</svg>'
  let conf=Object.values(st.mistakes).map(a=>a.filter(x=>ids.has(x.q.id)&&within(x))).filter(x=>x.length).sort((a,b)=>b.length-a.length)
  let mistakes=conf.map(a=>{let x=a[0],q=qOf(x.e),falseId=x.e.extra.find(k=>a.every(y=>y.e.extra.includes(k)));return item('family','errors',q.choices[AC.codes.indexOf(falseId)]+' → '+q.key.map(k=>q.choices[AC.codes.indexOf(k)]).join(' + '),q.s+' · '+a.length+' fois · retester',q.id)}).join('')
  let metrics='<h2>Résultats</h2><div class="list">'+score('Toutes les réponses',events)+score('Premier essai',events.filter(x=>x.first))+score('Après 24 h sans exposition',events.filter(x=>x.delay>=day&&x.e.v>1))+score('Rétention à 7 jours',events.filter(x=>x.delay>=day*7&&x.e.v>1))+score('Formulation inédite',events.filter(x=>x.variant&&x.e.v>1))+link('Réussites avec hésitation',events.filter(x=>x.e.doubt&&x.e.ok).map(x=>x.q))+link('Erreurs sans hésitation signalée',events.filter(x=>!x.e.ok&&x.e.doubt===false).map(x=>x.q))+link('Oublis après maîtrise',events.filter(x=>x.prior&&!x.e.ok).map(x=>x.q))+link('Erreurs récurrentes',pool.filter(q=>events.filter(x=>x.q.id===q.id&&!x.e.ok).length>1))+'</div>'
- return head('Progrès')+'<div class="banner">'+art(8)+'<strong>Au fil des jours</strong><p>Compare tes premiers essais aux contrôles après délai.</p></div>'+'<div class="two"><div><h2>Reconnaître et restituer</h2>'+progressMethods(events,pool)+'<h2>Couverture totale</h2>'+counts+'<p class="small">Les QCM personnels restent dans ton historique. Une notion peut regrouper plusieurs formulations.</p><h2>Période d’analyse</h2>'+format([[7,'7 jours'],[30,'30 jours'],[0,'Tout']],'range',range)+metrics+'<p class="small">Les contrôles après délai exigent une période sans lecture ni nouvelle présentation de la notion. Temps actif médian · '+(events.length?Math.round(median(events.map(x=>x.e.spent))/1000)+' s':'—')+'</p></div><div><h2>Mon historique</h2><div class="list">'+item('history','time','Revoir mes séances',plural(D.sessions.length,'séance'))+item('pending','play','À terminer')+'</div><h2>Évolution</h2>'+(events.length?'<div class="box">'+curve+series.map(x=>score(date(x.a),x.xs)).join('')+'</div>':'<p>Réponds aux premières questions pour suivre ton évolution.</p>'+btn('go','Choisir une séance','tint','play'))+'<h2>Confusions observées</h2><p class="small">Choix erroné → réponse attendue. La cause reste à vérifier.</p><div class="list">'+(mistakes||'<p class="box">Aucune confusion relevée sur la période.</p>')+'</div><h2>Par thème</h2><div class="list">'+groups('t')+'</div><details class="box"><summary>Sous-thèmes</summary>'+groups('s')+'</details><details class="box"><summary>Niveaux et origines</summary>'+groups('level',k=>levels[k])+Object.entries(origins).map(([k,l])=>score(l,events.filter(x=>AC.origin(x.q)===k))).join('')+'</details></div></div>'
+ return subHead('En détail','chart')+'<div class="banner">'+art(8)+'<strong>Au fil des jours</strong><p>Compare tes premiers essais aux contrôles après délai.</p></div>'+'<div class="two"><div><h2>Reconnaître et restituer</h2>'+progressMethods(events,pool)+'<h2>Couverture totale</h2>'+counts+'<p class="small">Les QCM personnels restent dans ton historique. Une notion peut regrouper plusieurs formulations.</p><h2>Période d’analyse</h2>'+format([[7,'7 jours'],[30,'30 jours'],[0,'Tout']],'range',range)+metrics+'<p class="small">Les contrôles après délai exigent une période sans lecture ni nouvelle présentation de la notion. Temps actif médian · '+(events.length?Math.round(median(events.map(x=>x.e.spent))/1000)+' s':'—')+'</p></div><div><h2>Mon historique</h2><div class="list">'+item('history','time','Revoir mes séances',plural(D.sessions.length,'séance'))+item('pending','play','À terminer')+'</div><h2>Évolution</h2>'+(events.length?'<div class="box">'+curve+series.map(x=>score(date(x.a),x.xs)).join('')+'</div>':'<p>Réponds aux premières questions pour suivre ton évolution.</p>'+btn('go','Choisir une séance','tint','play'))+'<h2>Confusions observées</h2><p class="small">Choix erroné → réponse attendue. La cause reste à vérifier.</p><div class="list">'+(mistakes||'<p class="box">Aucune confusion relevée sur la période.</p>')+'</div><h2>Par thème</h2><div class="list">'+groups('t')+'</div><details class="box"><summary>Sous-thèmes</summary>'+groups('s')+'</details><details class="box"><summary>Niveaux et types de questions</summary>'+groups('level',k=>levels[k])+Object.entries(origins).map(([k,l])=>score(l,events.filter(x=>AC.origin(x.q)===k))).join('')+'</details></div></div>'
 }
 function settingsPage(){
  let p=D.prefs
- return head('Réglages',true)+'<h2>Apparence</h2><div class="box stack">'+format([['auto','Automatique'],['light','Clair'],['dark','Nuit']],'skin',p.skin)+'<strong>Taille du texte</strong>'+format([[100,'Standard'],[115,'Grand'],[135,'Très grand']],'text',p.text)+check('reduce','Réduire les animations',!p.motion)+check('think','Réfléchir avant de voir les choix',p.think)+'</div><h2>Mon programme</h2><div class="box stack">'+datePicker(p.date)+select('daily','Temps par jour',shortMinutes,p.minutes)+'<details><summary>Jours disponibles · '+p.days.length+'</summary>'+['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'].map((l,i)=>check('day'+i,l,p.days.includes(i),'data-day="'+i+'"')).join('')+'</details>'+btn('pace','Rythme et mémorisation '+icon('right'),'link')+'</div><h2>Mes données</h2><div class="list">'+item('export','save','Exporter en JSON','Sauvegarder sur cet appareil')+(navigator.share?item('share','arrow','Partager une copie','Via le menu de partage du système'):'')+item('import','doc','Importer une sauvegarde','Versions 1, 2 et 3 · aperçu avant import')+item('old','errors','Rechercher ma V1 sur cet appareil')+item('rollback','time','Restaurer avant le dernier import')+item('reset','gear','Réinitialiser mes données')+'</div><h2>Hors connexion</h2><div class="box" id="offline"></div><h2>À propos</h2><img src="'+IMAGES[9]+'" alt="" class="badge-cover"><p>Atelier civique · 3.0 · 30 décembre 2026</p><p class="small">Aucun compte, aucune télémétrie. Tes réponses et tes notes restent dans ce navigateur. Les liens de référence s’ouvrent uniquement à ta demande. Les propositions et les corrigés sont pédagogiques.</p><p class="small">Livret intégré de mai 2026. Le ministère signale une édition de juillet 2026. Les pages du lecteur conservent la numérotation de mai.</p><a href="https://www.immigration.interieur.gouv.fr/documentation/guides-textes-et-brochures/livret-du-citoyen.html" target="_blank" rel="noopener noreferrer">Consulter la publication du ministère ↗</a>'
+ return head('Réglages',true)+'<h2>Apparence</h2><div class="box stack">'+format([['auto','Automatique'],['light','Clair'],['dark','Nuit']],'skin',p.skin)+'<strong>Taille du texte</strong>'+format([[100,'Standard'],[115,'Grand'],[135,'Très grand']],'text',p.text)+check('reduce','Réduire les animations',!p.motion)+check('think','Réfléchir avant de voir les choix',p.think)+'</div><h2>Mon programme</h2><div class="box stack">'+datePicker(p.date)+select('daily','Temps par jour',shortMinutes,p.minutes)+'<details><summary>Jours disponibles · '+p.days.length+'</summary>'+['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'].map((l,i)=>check('day'+i,l,p.days.includes(i),'data-day="'+i+'"')).join('')+'</details>'+btn('pace','Rythme et mémorisation '+icon('right'),'link')+'</div><h2>Mes données</h2><div class="list">'+item('export','save','Exporter en JSON','Sauvegarder sur cet appareil')+(navigator.share?item('share','arrow','Partager une copie','Via le menu de partage du système'):'')+item('import','doc','Importer une sauvegarde','Versions 1 à 4 · aperçu avant import')+item('old','errors','Rechercher ma V1 sur cet appareil')+item('rollback','time','Restaurer avant le dernier import')+item('reset','gear','Réinitialiser mes données')+'</div><h2>Hors connexion</h2><div class="box" id="offline"></div><h2>À propos</h2><img src="'+IMAGES[9]+'" alt="" class="badge-cover"><p>Atelier civique · 4.0 · 30 décembre 2026</p><p class="small">Aucun compte, aucune télémétrie. Tes réponses et tes notes restent dans ce navigateur.</p>'
 }
 function pacePanel(){let p=D.prefs
  panel('Rythme et mémorisation','<div class="stack">'+select('speed','Rythme',[[0.5,'Accéléré × 0,5'],[1,'Habituel'],[2,'Espacé × 2']],p.pace)+'<label>Intervalles en jours<input id="intervals" value="'+p.intervals.join(', ')+'"></label>'+pref('master','Jours de réussite distincts','number','min="2" max="15"')+pref('span','Délai minimal de maîtrise en jours','number','min="1" max="90"')+'<p class="sub">Exemple au rythme habituel. Une réussite lundi à 14 h donne un rappel mardi à 14 h, puis vendredi à 14 h après une nouvelle réussite, hors changement d’heure. Après une erreur, deux contrôles nets espacés de 24 h sont nécessaires. Une variante est requise si elle existe. Ces réglages sont pédagogiques.</p>'+check('recalc','Recalculer aussi les rappels de réussite existants')+btn('applyPace','Enregistrer','primary')+'</div>')
@@ -759,7 +741,7 @@ function prefsOf(p){
 }
 function parseData(raw){
  const x=typeof raw==='string'?JSON.parse(raw):raw,out=AC.defaults(),v1=x?.format==='atelier-civique-qcm/1'
- must(v1||x?.format==='atelier-civique-qcm/2'||x?.format===out.format,'Version de sauvegarde inconnue.')
+ must(v1||x?.format==='atelier-civique-qcm/2'||x?.format==='atelier-civique-qcm/3'||x?.format===out.format,'Version de sauvegarde inconnue.')
  const convert=(a,old)=>{must(list(a,k=>old?num(k,0,3):AC.codes.includes(k),4));return old?a.map(i=>AC.codes[i]):a}
  let index=new Map((v1?OLD:BANK).map(q=>[q.id,q]))
  must(Array.isArray(x.personal||[])&&Array.isArray(x.sessions))
@@ -806,7 +788,11 @@ function parseData(raw){
    if(free){a.method='free';a.text=e.text;if(e.skip)a.skip=true;if(typeof e.self==='boolean')a.self=e.self}
    if(e.done){
     if(free){
-     Oral.assess(a,q);must(e.grade===a.grade&&(a.self===undefined||a.grade==='check'))
+     let v4={...a}
+     Oral.assess(v4,q)
+     if(e.grade===v4.grade)Object.assign(a,v4)
+     else Oral.assess(a,q,true)
+     must(e.grade===a.grade&&(a.self===undefined||a.grade==='check'))
     }else{
     a.ok=AC.correct(q,pick);a.extra=pick.filter(k=>!q.key.includes(k));a.missing=q.key.filter(k=>!pick.includes(k))}
     if(!v1){must(e.ok===a.ok&&JSON.stringify(e.extra)===JSON.stringify(a.extra)&&JSON.stringify(e.missing)===JSON.stringify(a.missing),'Le corrigé enregistré est incohérent.')
@@ -816,6 +802,15 @@ function parseData(raw){
   }
   must(s.reason!=='complete'||s.events.length===s.plan.length&&s.events.at(-1).done)
   out.sessions.push(clean)
+ }
+ if(x.study&&typeof lessons!=='undefined'){
+  const study=x.study,has=id=>lessons.some(l=>l.id===id)
+  out.study.visited=list(study.visited,has)?study.visited:[]
+  if(has(study.last))Object.assign(out.study,{last:study.last,y:num(study.y,0,1e6)?study.y:0,opened:list(study.opened,i=>num(i,0,1000))?study.opened:[]})
+  let d=study.deck
+  if(d&&list(d.queue,k=>known(k)&&!index.get(k).archived)&&d.queue.length&&num(d.index,0,d.queue.length-1)&&list(d.rated,k=>d.queue.includes(k)&&out.cards.some(c=>c.id===k))){
+   out.study.deck={queue:d.queue,index:d.index,back:!!d.back,rated:d.rated}
+  }
  }
  return out
 }
@@ -829,6 +824,7 @@ function merge(a,b){
  x.sessions.sort((a,b)=>a.start-b.start)
  x.fav=unique([...x.fav,...b.fav]);x.notes={...b.notes,...x.notes}
  if(!a.sessions.length)x.prefs=b.prefs
+ if(x.study&&b.study)x.study={...b.study,...x.study,visited:unique([...x.study.visited,...b.study.visited])}
  return parseData(x)
 }
 function previewData(raw,rollback=false){
@@ -840,7 +836,7 @@ function previewData(raw,rollback=false){
 async function replaceAll(data,backup=true){
  let before=D
  try{D=parseData(data);if(!await save(null,true,false,backup?before:null))throw Error('Écriture refusée. La base précédente reste intacte.')
- update();appearance();scrolls={};lib=defLib();closeSheet(true);go(active()?'quiz':'home');ticker();toast('Données chargées.')}
+ update();appearance();scrolls={};lib=defLib();clearViews();closeSheet(true);go(active()?'quiz':'home');ticker();toast('Données chargées.')}
  catch(err){D=before;update();panel('Opération annulée',esc(err.message))}
 }
 async function exportData(share){
@@ -849,13 +845,11 @@ async function exportData(share){
  if(share&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(err){if(err.name==='AbortError')return}}
  let a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
-let swReg,cacheState={core:false,docs:0,msg:''},imagesVerified=false
+let swReg,cacheState={core:false,docs:0,msg:''}
 function offlineUI(){
  let el=$('#offline');if(!el)return
- if(standalone){
-  if(!imagesVerified){let raw=$('#pictures')?.textContent||'';imagesVerified=raw.split('data:image/webp;base64,').length===98}
-  el.innerHTML='<p>Questions et cartes intégrées · '+BANK.length+'</p><p>'+(imagesVerified?'97 pages intégrées au fichier HTML.':'Documents incomplets.')+'</p>'
- }else el.innerHTML='<p>'+(cacheState.core?'Questions, fiches et cartes disponibles hors ligne':cacheState.msg?'Accès hors ligne à vérifier':'Préparation des exercices…')+'</p><p>'+(cacheState.docs===97?'Documents disponibles hors ligne':'Documents · '+cacheState.docs+' / 97')+'</p><small>'+esc(cacheState.msg)+'</small>'+btn('verify','Vérifier et reprendre','link')+(swReg?.waiting&&!active()?btn('applyUpdate','Installer la mise à jour','primary'):'')
+ if(standalone)el.innerHTML='<p>Questions, fiches et cartes intégrées à cette version.</p>'
+ else el.innerHTML='<p>'+(cacheState.core?'Disponible hors connexion':cacheState.msg?'Accès hors ligne à vérifier':'Préparation des exercices…')+'</p><small>'+esc(cacheState.msg)+'</small>'+btn('verify','Vérifier le téléchargement','link')+(swReg?.waiting&&!active()?btn('applyUpdate','Installer la mise à jour','primary'):'')
  el.innerHTML+='<small>Stockage · '+(blocked?'mode temporaire, export conseillé':'base locale')+'. Sauvegarde un fichier JSON avant de changer de navigateur.</small>'
 }
 function verify(){
@@ -894,42 +888,7 @@ async function offline(){
  finally{registering=false}
 }
 
-/* Parcours illustrés. Les numéros référencent la grille figée par ids.txt à la construction. */
-const lessons=[
- ['Les symboles de la République',11,[7,8,10,14,16,17,21,135,178,370],9,'Sur une façade, reconnais la devise. Dans une mairie, cherche le buste. Au début d’une cérémonie, écoute l’hymne.','symbol'],
- ['Les présidents de la Ve',22,[133,136,149,153,300,334,369,371],47,'Pars de 1959. Situe les deux alternances de 1981 et 1995, puis déroule les huit noms. Les intérims ne sont pas représentés.','pres'],
- ['Qui décide en France ?',12,[39,41,52,53,54,57,58,60,61,66,69,75,76,281,345,357,358,359],18,'Associe chaque institution à un verbe. Nommer, diriger, voter et contrôler sont quatre actions distinctes.','institutions'],
- ['Les grandes dates',20,[13,27,132,142,143,145,151,152,157,158,160,161,293,295,366,367,371],43,'Ferme les étapes et reconstruis la chronologie. Pour chaque date, raconte ce qui change dans la vie des citoyens.','dates'],
- ['La France sur la carte',16,[180,193,194,195,196,198,200,206,207,209,210,211,214,305,306,331,379,381],21,'Repère la région avant la ville. Pour placer l’outre-mer, regarde la mer ou le continent voisin.','map'],
- ['Les artistes et les œuvres',17,[167,168,170,175,181,182,183,184,185,186,188,190,301,384,385,388],55,'Une personne, une œuvre, une image mentale. Répète le nom avant de révéler le repère.','people'],
- ['Droits et devoirs',18,[22,50,95,98,108,117,118,124,261,321,325,338,361,362,363],24,'En entretien, nomme le principe puis explique ce que tu ferais concrètement.','rights'],
- ['De la CECA à l’euro',14,[78,81,82,83,86,87,88,90,92,94,155,163,372,374,375,376],22,'Fais le trajet de Paris à Rome puis Maastricht pour retrouver les trois traités.','eu'],
- ['La laïcité en pratique',13,[23,24,25,27,28,29,30,31,35,37,278,279,322,323,348,349,350],12,'Avant de répondre, identifie la personne, sa fonction et le lieu.','laicite'],
- ['École et collectivités',19,[64,65,67,134,148,160,224,247,251,252,253,282,328,354,355,356],19,'Récite les trois niveaux d’établissement. Associe à chacun la collectivité chargée des bâtiments.','school'],
- ['Les démarches du quotidien',13,[215,217,221,222,223,228,231,232,233,237,239,243,244,314,317,390,391,395],61,'Raconte la situation à la première personne, puis nomme le bon interlocuteur.','life'],
- ['La justice et les libertés',44,[51,55,63,104,105,106,109,113,120,121,124,127,130,131,226,269,339,359,363,364],17,'Identifie la règle, puis le rôle de la personne concernée. Accusé, juré et juge ont des positions différentes.','justice'],
- ['Parents et enfants',45,[215,217,220,221,225,227,240,249,254,256,257,258,270,318,319,391,392,393],73,'Pense à trois étapes de la vie familiale, le mariage, la naissance et l’éducation.','family'],
- ['Le parcours de soins',46,[12,228,229,230,231,232,233,234,235,274,286,327,395],68,'À chaque étape, explique qui transmet, qui rembourse et ce qui peut rester à payer.','health'],
- ['Au travail',47,[2,22,95,236,237,238,239,241,242,243,244,245,246,275,317,321,351,352,390,394],71,'Distingue les trois temps de la vie professionnelle, le recrutement, le contrat et le règlement des litiges.','job'],
- ['Les lieux de mémoire',10,[172,173,179,191,192,309,330,344,387],54,'Observe la silhouette. Donne le nom du lieu, la ville et ce qu’on y découvre.','places']
-].map(([name,art,items,p,tip,id])=>({name,art,items,p,tip,id}))
-const extraArt={133:22,153:25,144:21,167:32,148:33,138:34,335:34,181:35,291:36,143:37,172:38,387:38,191:39,330:39,192:40,309:41,344:41,306:43,202:43,179:10,175:17,168:17,384:17,132:37,161:18,366:18,135:15,13:20,16:11,157:15,50:18,42:18,338:18,324:18}
-function lessonFor(q){
- let n=q.free?.n
- let id=({22:'rights',215:'family',217:'family',221:'family',228:'health',231:'health',232:'health',233:'health',237:'job',239:'job',243:'job',244:'job',317:'job',390:'job',391:'family',395:'health',124:'justice',321:'job',95:'job',130:'justice',363:'justice',149:'pres',134:'school',160:'school',175:'people',138:'people',335:'people',291:'dates',298:'dates',155:'eu',163:'eu',15:'symbol',1:'symbol',135:'symbol',8:'symbol'})[n]||lessons.find(x=>x.items.includes(n))?.id||(
- [26,32,33,34,36,38,353].includes(n)?'laicite':n===334?'pres':n>=132&&n<=165||n>=290&&n<=299?'dates':n>=247&&n<=256||n===367?'school':n>=321&&n<=327?'rights':
- ({'Valeurs républicaines':n>=18?'rights':'symbol','Institutions':'institutions','Droits et devoirs':'rights','Europe':'eu','Histoire':'dates','Géographie':'map','Culture':n===301||n>=166&&n<=190?'people':'places','Vie quotidienne':'life'})[q.t])
- return lessons.find(x=>x.id===id)||lessons[0]
-}
-const relevantLesson=q=>{let l=lessonFor(q);return l.items.includes(q.free?.n)||extraArt[q.free?.n]!==undefined||l.id==='eu'}
-const learnLink=(q,exact=true)=>{let l=lessonFor(q);return (exact?item('fiche','lamp',q.title||q.s,'Revoir cette notion',q.id):'')+(relevantLesson(q)?item('lesson','book',l.name,'Voir la fiche illustrée',l.id):'')}
-const shot=(img,label,note='')=>'<figure class="frame">'+photo(img,label)+'<figcaption><b>'+esc(label)+'</b>'+(note?'<small>'+esc(note)+'</small>':'')+'</figcaption></figure>'
-function lessonMedia(q){
- let n=q.free?.n,img=extraArt[n],l=lessonFor(q)
- if(img===undefined&&(!l.items.includes(n)||['pres','places','people'].includes(l.id)))return ''
- return '<div class="snippet">'+photo(img??l.art,'','scene',true)+'<div><div class="kicker">'+esc(l.name)+'</div><p>'+esc(q.tip||l.tip)+'</p></div></div>'
-}
-const presidents=[['Charles de Gaulle','1959 – 1969','Premier président de la Ve. Réforme du suffrage présidentiel en 1962, premier scrutin direct en 1965.'],['Georges Pompidou','1969 – 1974','Succède à de Gaulle. Son mandat s’achève à son décès.'],['Valéry Giscard d’Estaing','1974 – 1981','Majorité à 18 ans en 1974. Loi portée par Simone Veil en 1975.'],['François Mitterrand','1981 – 1995','Abolition de la peine de mort en 1981. Deux septennats.'],['Jacques Chirac','1995 – 2007','Le passage au quinquennat est approuvé en 2000. Un mandat de sept ans puis un de cinq ans.'],['Nicolas Sarkozy','2007 – 2012','Le premier élu après les deux mandats de Jacques Chirac.'],['François Hollande','2012 – 2017','Le mariage est ouvert aux couples de même sexe en 2013.'],['Emmanuel Macron','Depuis 2017','Élu en 2017 puis réélu en 2022. Repère du livret de mai 2026.']]
+const presidents=[['Charles de Gaulle','1959 – 1969','Premier président de la Ve. Réforme du suffrage présidentiel en 1962, premier scrutin direct en 1965.'],['Georges Pompidou','1969 – 1974','Succède à de Gaulle. Son mandat s’achève à son décès.'],['Valéry Giscard d’Estaing','1974 – 1981','Majorité à 18 ans en 1974. Loi portée par Simone Veil en 1975.'],['François Mitterrand','1981 – 1995','Abolition de la peine de mort en 1981. Deux septennats.'],['Jacques Chirac','1995 – 2007','Le passage au quinquennat est approuvé en 2000. Un mandat de sept ans puis un de cinq ans.'],['Nicolas Sarkozy','2007 – 2012','Le premier élu après les deux mandats de Jacques Chirac.'],['François Hollande','2012 – 2017','Le mariage est ouvert aux couples de même sexe en 2013.'],['Emmanuel Macron','Depuis 2017','Élu en 2017 puis réélu en 2022.']]
 const chronology=[
  ['1789','Révolution et Déclaration','La prise de la Bastille le 14 juillet précède la Déclaration des droits de l’homme et du citoyen du 26 août.'],
  ['1792','Première République','La monarchie est abolie en septembre. Distingue la rupture de 1789 et le changement de régime en 1792.'],
@@ -947,137 +906,126 @@ const chronology=[
  ['1981','Abolition de la peine de mort','Robert Badinter porte la réforme sous la présidence de François Mitterrand.']]
 const facts=rows=>'<div class="factgrid">'+rows.map(([t,d])=>'<div><b>'+t+'</b><p>'+d+'</p></div>').join('')+'</div>'
 const timeline=(arr,portraits=false)=>'<div class="timeline">'+arr.map(([k,d,x],i)=>'<details><summary>'+(portraits?photo(i+22,k,'face',true):'')+'<span><b>'+(portraits?d:k)+'</b>'+(portraits?k:d)+'</span></summary><p>'+x+'</p></details>').join('')+'</div>'
-const places=[['Paris',52,30,'Île-de-France · La Seine traverse la capitale.'],['Lyon',66,60,'Auvergne-Rhône-Alpes · La Saône rejoint le Rhône.'],['Rennes',17,37,'Bretagne · À l’ouest de Paris.'],['Strasbourg',87,37,'Grand Est · Siège du Parlement européen, près du Rhin.'],['Marseille',77,79,'Provence-Alpes-Côte d’Azur · Port méditerranéen.'],['Ajaccio',85,90,'Corse · Sur la côte occidentale de l’île.'],['Guyane',6,76,'Amérique du Sud · Frontières avec le Brésil et le Suriname.'],['La Réunion',6,86,'Océan Indien · À l’est de Madagascar, avec le piton de la Fournaise.']]
+const places=[['Paris',78,8,'Île-de-France · La Seine traverse la capitale.'],['Lyon',68,58,'Auvergne-Rhône-Alpes · La Saône rejoint le Rhône.'],['Rennes',25,38,'Bretagne · À l’ouest de Paris.'],['Strasbourg',86,34,'Grand Est · Siège du Parlement européen, près du Rhin.'],['Marseille',74,77,'Provence-Alpes-Côte d’Azur · Port méditerranéen.'],['Ajaccio',84,88,'Corse · Sur la côte occidentale de l’île.'],['Guyane',9,75,'Amérique du Sud · Frontières avec le Brésil et le Suriname.'],['La Réunion',10,86,'Océan Indien · À l’est de Madagascar, avec le piton de la Fournaise.']]
 function mapBody(i){
  let [name,x,y,desc]=places[i]
  return '<div class="map">'+photo(30,'Carte administrative de la France, avec les territoires ultramarins en cartouches.')+'<i style="left:'+x+'%;top:'+y+'%"></i></div><div class="brief" aria-live="polite"><b>'+name+'</b><p>'+desc+'</p></div>'
 }
 function diagram(list){return '<div class="flow">'+list.map((x,i)=>i%2?'<small>↓ '+x+'</small>':'<b>'+x+'</b>').join('')+'</div>'}
+
+// L’index est compilé et validé par atlas.py avant le chargement de l’application.
+const lessonMap=new Map(lessons.map(l=>[l.id,l]))
+const lessonFor=q=>lessonMap.get(q.lesson)
+const relevantLesson=q=>!!lessonFor(q)
+const extraArt={1:48,13:20,14:11,33:50,53:12,57:12,59:12,129:65,68:55,82:59,86:31,93:56,132:37,133:22,134:33,135:15,138:34,143:37,145:69,148:33,149:22,150:57,153:25,156:69,160:33,161:18,164:69,167:32,172:38,173:66,178:48,179:10,181:35,188:73,189:76,191:39,192:40,197:43,202:43,208:43,193:30,209:30,210:30,211:30,214:10,381:30,231:46,237:92,252:19,291:36,298:22,300:22,306:43,309:41,326:90,330:39,334:24,335:34,344:41,366:18,367:33,369:22,385:73,387:38,392:19}
+const pictureFor=q=>extraArt[q.free?.n]??lessonFor(q)?.art
+const visualFor=(q,cls='scene')=>{
+ let n=q.free?.n
+ if([80,81,90,91,92].includes(n))return '<span class="'+cls+' pictogram">'+flagEU()+'</span>'
+ if([8,10,11].includes(n))return '<span class="'+cls+' pictogram"><span class="tricolor" aria-label="Bleu blanc rouge" role="img"></span></span>'
+ let id=pictureFor(q)
+ return id==null?'':photo(id,'',cls,true)
+}
+const shot=(img,label,note='')=>'<figure class="frame">'+photo(img,label)+'<figcaption><b>'+esc(label)+'</b>'+(note?'<small>'+esc(note)+'</small>':'')+'</figcaption></figure>'
+const learnLink=(q,exact=true)=>{
+ const l=lessonFor(q)
+ if(!l)return exact?item('fiche','book',q.title||q.s,'Revoir ma question',q.id):''
+ return item('explain','book',l.name,l.parts[q.section]?.title||'Ouvrir la fiche',q.id)
+}
+function lessonMedia(q){
+ let l=lessonFor(q);if(!l)return ''
+ return '<div class="snippet">'+visualFor(q)+'<div><div class="kicker">'+esc(l.parts[q.section]?.title||l.name)+'</div><p>'+esc(q.tip||l.tip)+'</p></div></div>'
+}
+function flagEU(){
+ return '<svg class="flagEU" role="img" aria-label="Douze étoiles dorées sur fond bleu" viewBox="0 0 270 180">'+Array.from({length:12},(_,i)=>'<path fill="#fc0" transform="translate('+(135+60*Math.sin(i*Math.PI/6))+' '+(90-60*Math.cos(i*Math.PI/6))+')" d="M0 -10 L5.878 8.09 -9.511 -3.09 9.511 -3.09 -5.878 8.09Z"/>').join('')+'</svg>'
+}
+const steps=arr=>'<div class="ribbon">'+arr.map(([k,v])=>'<div><b>'+esc(k)+'</b><small>'+esc(v)+'</small></div>').join('')+'</div>'
+const mapStudy=()=>'<div class="wrap places">'+places.map(([name],i)=>btn('pinMap',name,'',i,'aria-pressed="'+(i===0)+'"')).join('')+'</div><div id="mapFocus">'+mapBody(0)+'</div>'+btn('zoomMap','Agrandir la carte '+icon('plus'),'link',30)
 function visuals(id){
  switch(id){
- case 'symbol':return '<div class="tricolor" role="img" aria-label="Bleu à la hampe, puis blanc et rouge"></div>'+facts([['Le drapeau','Trois bandes verticales. Commence par le bleu du côté de la hampe.'],['La devise','Liberté, Égalité, Fraternité. Pour illustrer la fraternité, parle d’entraide.'],['La Marseillaise','L’hymne national est associé à Rouget de Lisle et à l’année 1792.']])+shot(11,'Marianne','Le bonnet phrygien aide à reconnaître cette figure de la République.')+shot(15,'14 juillet','Deux repères à distinguer, la Bastille en 1789 et la Fête de la Fédération en 1790.')
- case 'pres':return '<small>Touche une présidence pour retrouver son repère historique.</small>'+timeline(presidents,true)+'<small>Portraits extraits du Livret du citoyen, p. 47. Années de prise et de fin de fonctions.</small>'
- case 'dates':return shot(20,'La Bastille · 1789','Évocation illustrée de la forteresse parisienne.')+timeline(chronology)
- case 'institutions':return '<h3>Le pouvoir exécutif</h3>'+diagram(['Les électeurs','élisent directement','Le président de la République · 5 ans','nomme','Le Premier ministre','dirige l’action du','Gouvernement'])+shot(12,'Le Palais Bourbon','L’Assemblée nationale y siège.')+'<h3>Le pouvoir législatif</h3>'+facts([['577 députés','Assemblée nationale · Suffrage direct, mandat de 5 ans sauf dissolution.'],['348 sénateurs','Sénat · Suffrage indirect, mandat de 6 ans.'],['Les deux chambres','Le Parlement vote la loi et contrôle l’action du Gouvernement. L’Assemblée peut renverser le Gouvernement par une motion de censure.'],['Le juge et le Conseil','Les juridictions tranchent les litiges. Le Conseil constitutionnel contrôle notamment la conformité des lois à la Constitution.']])
- case 'map':return '<div class="wrap places">'+places.map(([name],i)=>btn('pinMap',name,'',i,'aria-pressed="'+(i===0)+'"')).join('')+'</div><div id="mapFocus">'+mapBody(0)+'</div>'+btn('facDoc','Agrandir la carte '+icon('right'),'link','21')+shot(16,'Les Alpes','Vers l’Italie, les Alpes et le mont Blanc. Vers l’Espagne, les Pyrénées.')+shot(42,'La Garonne à Toulouse','Elle traverse aussi Bordeaux. La Loire est le plus long fleuve entièrement français.')+shot(43,'Le piton de la Fournaise','Sur l’île de La Réunion, dans l’océan Indien.')
- case 'people':return shot(17,'À Giverny','Évocation du jardin de Claude Monet. Relie le bassin aux Nymphéas et à l’impressionnisme.')+timeline([['Sculpture','Qui a créé Le Penseur ?','Auguste Rodin. Visualise la posture de l’homme, le menton posé sur la main.'],['Philosophie','Qui a écrit Le Deuxième Sexe ?','Simone de Beauvoir. Associe cet essai à la condition des femmes.'],['Roman','Qui a écrit La Peste ?','Albert Camus. Le récit se déroule à Oran.'],['Science','Qui a étudié la radioactivité ?','Marie Curie, physicienne et chimiste, a reçu deux prix Nobel.'],['Académie','Quelle femme y est élue la première ?','Marguerite Yourcenar, écrivaine et autrice des Mémoires d’Hadrien.'],['Résistance','Quelle artiste née aux États-Unis s’est engagée pour la France ?','Joséphine Baker. Relie son parcours artistique à son engagement pendant la Seconde Guerre mondiale.']])+shot(32,'Victor Hugo','Les Misérables · Jean Valjean. Le même auteur s’est engagé contre la peine de mort.')+shot(35,'Molière','Dramaturge et comédien. Il écrit pour la scène et monte sur scène.')+shot(34,'Simone Veil','Loi sur l’IVG en 1975, présidence du Parlement européen en 1979. À distinguer de Simone de Beauvoir.')
- case 'rights':return shot(18,'Le vote est secret','L’isoloir protège la liberté de choix du votant.')+facts([['Je ne vais pas voter','Pour un électeur ordinaire, l’abstention n’entraîne pas d’amende. Le vote est un devoir civique.'],['Je suis convoqué aux assises','Je dois me présenter, sauf dispense accordée. En cas de motif grave, je demande une dispense motivée.'],['Je critique une décision','Je peux exprimer mon désaccord. La diffamation ou l’incitation à la haine peuvent être sanctionnées.'],['Je suis témoin d’un danger','J’alerte les secours. Je porte assistance sans me mettre en danger ni exposer une autre personne.']])
- case 'eu':return shot(14,'Le drapeau de l’Union','Douze étoiles dorées sur fond bleu. Elles ne dénombrent pas les États membres.')+timeline([['1951','Paris','La CECA met en commun le charbon et l’acier.'],['1957','Rome','Création de la Communauté économique européenne.'],['1992 → 1993','Maastricht','Signature en 1992. Entrée en vigueur et citoyenneté européenne en 1993.'],['1999 → 2002','L’euro','D’abord pour les comptes et les virements, puis pour les pièces et billets.']])+diagram(['La Commission','propose généralement un texte au','Parlement européen et au Conseil de l’Union','qui adoptent ensemble','La législation en procédure ordinaire'])+shot(31,'Carte des adhésions','Retrouve les six fondateurs. La France et l’Italie, l’Allemagne, la Belgique, les Pays-Bas et le Luxembourg.')+btn('facDoc','Voir la carte et sa légende','link','22')
- case 'laicite':return shot(13,'Au guichet','La même règle de neutralité ne s’applique pas aux deux côtés du comptoir.')+facts([['L’agent en fonction','Il reste neutre, traite chaque usager à égalité et ne recommande aucune religion.'],['L’usager','Il peut manifester ses convictions dans le respect de l’ordre public et du bon fonctionnement du service.'],['À l’école publique','La loi de 2004 vise les signes ou tenues manifestant ostensiblement une appartenance religieuse chez les élèves des écoles, collèges et lycées publics.'],['Le 9 décembre 1905','La loi de séparation protège la liberté de conscience. Chacun est libre de croire, de ne pas croire ou de changer de conviction.']])
- case 'school':return shot(19,'Du primaire au lycée','Plus le niveau scolaire monte, plus le territoire qui gère les bâtiments est vaste.')+facts([['École → commune','Pour une réparation dans une école maternelle ou élémentaire publique, pense à la mairie.'],['Collège → département','La toiture d’un collège public relève en règle générale du département.'],['Lycée → région','Pour la rénovation d’un lycée public, pense à la région.'],['Programmes → État','Entretenir les murs ne donne pas le pouvoir de choisir le programme national.']])+shot(33,'Jules Ferry','1881 pour la gratuité du primaire public, 1882 pour l’instruction obligatoire. Aujourd’hui, l’instruction est obligatoire de 3 à 16 ans.')
- case 'life':return shot(13,'Une naissance','La déclaration se fait à la mairie du lieu de naissance. Le délai habituel est de cinq jours.')+facts([['Prendre soin de sa santé','La carte Vitale transmet les informations de soins. L’Assurance maladie rembourse sa part. La complémentaire peut couvrir le reste selon le contrat.'],['Comprendre son contrat','Un CDI n’a pas de terme prévu. Un CDD répond à un besoin temporaire autorisé.'],['Un litige sur le salaire','Pour un conflit individuel entre salarié du privé et employeur, pense au conseil de prud’hommes.'],['Un appel urgent','15 pour le SAMU. 17 pour Police secours. 18 pour les pompiers.']])
- case 'justice':return shot(44,'La justice et le droit','La balance évoque l’impartialité. L’État aussi doit respecter le droit.')+facts([['Une personne est mise en cause','Elle bénéficie de la présomption d’innocence. En garde à vue, elle peut notamment garder le silence et être assistée par un avocat.'],['Une infraction est qualifiée','Par gravité croissante, on distingue contravention, délit et crime. Pour un adulte, un vol simple relève du tribunal correctionnel.'],['Un citoyen est tiré au sort','Aux assises, le juré participe au jugement. En cas d’empêchement grave, il doit demander une dispense motivée.'],['Un doute sur une loi','Au cours d’un procès, une QPC permet de contester une disposition législative portant atteinte aux droits et libertés garantis par la Constitution. Après renvoi, le Conseil constitutionnel tranche.']])
- case 'family':return shot(45,'L’intérêt de l’enfant','L’autorité parentale réunit des droits et des devoirs. Une séparation ne met pas automatiquement fin à son exercice commun.')+facts([['Mariage civil','Les deux futurs époux doivent consentir librement. Le mariage est ouvert aux couples de même sexe.'],['Déclaration de naissance','Retiens le lieu de naissance du bébé. C’est la mairie de cette commune qui reçoit la déclaration, normalement dans les cinq jours.'],['Éducation','Expliquer une règle et convenir d’une réparation adaptée permet d’éduquer sans violence.'],['École','À la rentrée de l’année des trois ans commence l’obligation d’instruction. Les parents peuvent élire leurs représentants et se porter candidats.']])
- case 'health':return shot(46,'Au cabinet médical','Le patient capable de consentir prend sa décision après avoir reçu les informations utiles. Le secret médical protège ses informations personnelles.')+diagram(['Carte Vitale','transmet la feuille de soins à','L’Assurance maladie','rembourse sa part, puis','La complémentaire santé','peut prendre en charge','Une partie ou la totalité du reste selon le contrat'])+facts([['Le tiers payant','C’est une dispense d’avance de frais sur la part prise en charge. Le soin peut encore entraîner un reste à payer.'],['La solidarité','Les cotisations et les autres contributions mutualisent les risques. On participe au financement même en bonne santé.']])
- case 'job':return shot(47,'Le contrat de travail','Un CDI n’a pas de terme prévu. Un CDD correspond à un besoin temporaire autorisé.')+facts([['Candidature','Le recruteur peut s’intéresser à une expérience liée au poste. Pour conduire, la catégorie de permis peut être pertinente. L’origine ne constitue pas un critère de sélection.'],['Temps et rémunération','Dans le privé, 35 heures par semaine est la durée légale à temps plein. Le SMIC est le salaire minimum interprofessionnel de croissance.'],['Droits collectifs','Un salarié est libre d’adhérer à un syndicat. Une grève soutient des revendications professionnelles.'],['Heures impayées','Un litige individuel entre un employeur et un salarié du privé relève du conseil de prud’hommes.']])
- case 'places':return shot(38,'Le Louvre · Paris','La pyramide et l’ancien palais. C’est ici que tu peux voir La Joconde.')+shot(39,'Orsay · Paris','Une ancienne gare devenue musée, connue pour les impressionnistes.')+shot(40,'Le Mont-Saint-Michel · Normandie','Une abbaye au sommet d’un îlot rocheux.')+shot(41,'Le palais des Papes · Avignon','Un souvenir de la présence des papes au XIVe siècle.')+shot(10,'La tour Eiffel · Paris','Construite pour l’Exposition universelle de 1889.')
+ case 'symbol':return '<div class="tricolor" role="img" aria-label="Bleu à la hampe, puis blanc et rouge"></div>'
+ case 'anthem':return shot(15,'14 juillet','Le feu d’artifice célèbre la fête nationale.')
+ case 'pres':return timeline(presidents,true)+'<small>Années de prise et de fin de fonctions, hors intérims.</small>'
+ case 'dates':return shot(37,'Napoléon Ier','Du Code civil au sacre, en 1804.')+'<details><summary>Frise de 1789 à 1981</summary>'+timeline(chronology)+'</details>'
+ case 'republics':return shot(33,'Jules Ferry','Gratuité en 1881, instruction obligatoire en 1882.')
+ case 'kings':return shot(36,'Jeanne d’Arc','De la levée du siège d’Orléans au sacre de Charles VII en 1429.')
+ case 'wars':return steps([['1914–1918','11 novembre'],['1939–1945','8 mai en Europe']])
+ case 'institutions':return diagram(['Les électeurs','élisent directement','Le président de la République','nomme','Le Premier ministre','dirige l’action du','Gouvernement'])
+ case 'parliament':return steps([['577','Députés · 5 ans'],['348','Sénateurs · 6 ans']])+shot(12,'Palais Bourbon','Siège de l’Assemblée nationale.')
+ case 'local':return diagram(['Les électeurs','élisent','Le conseil municipal','élit','Le maire'])
+ case 'school':return steps([['École','Commune'],['Collège','Département'],['Lycée','Région']])
+ case 'map':return mapStudy()
+ case 'regions':return steps([['13','Métropole'],['+ 5','Outre-mer'],['18','Régions']])+btn('zoomMap','Explorer la carte '+icon('plus'),'tint',30)
+ case 'islands':return shot(43,'Le piton de la Fournaise','Sur l’île de La Réunion.')+btn('zoomMap','Situer les îles '+icon('plus'),'tint',30)
+ case 'guyane':return btn('zoomMap','Situer la Guyane '+icon('plus'),'tint',30)
+ case 'letters':return shot(32,'Victor Hugo','Les Misérables · Jean Valjean')+shot(35,'Molière','Dramaturge et comédien')
+ case 'creators':return shot(73,'Le Penseur','Le bronze d’Auguste Rodin.')
+ case 'eubadge':return flagEU()+btn('zoomMap','Explorer les pays '+icon('plus'),'tint',31)
+ case 'eu':return timeline([['1951','Paris','Le traité fonde la CECA.'],['1957','Rome','Création de la Communauté économique européenne.'],['1992 → 1993','Maastricht','Signature, puis entrée en vigueur du traité sur l’Union européenne.'],['1999 → 2002','L’euro','La monnaie précède les pièces et billets.']])+btn('zoomMap','Retrouver les six fondateurs '+icon('right'),'link',31)
+ case 'eulegis':return diagram(['La Commission','propose généralement un texte au','Parlement européen et au Conseil de l’Union','qui adoptent ensemble','La législation en procédure ordinaire'])
+ case 'laicite':return steps([['Agent','Neutralité en service'],['Usager','Liberté de conviction']])
+ case 'health':return diagram(['Carte Vitale','transmission','Assurance maladie','selon le contrat','Complémentaire santé'])
+ case 'places':return shot(39,'Orsay','Une ancienne gare à Paris.')+shot(40,'Le Mont-Saint-Michel','Une abbaye normande.')+shot(41,'Avignon','Le palais des Papes.')
+ case 'help':return steps([['15','Samu'],['17','Police ou gendarmerie']])
+ case 'change':return steps([['1944','Droit de vote'],['1945','Premier vote']])
+ case 'vote':return steps([['18 ans','Majorité'],['Isoloir','Secret'],['Urne','Dépôt du vote']])
+ case 'citizen':return steps([['16 ans','Recensement'],['18 ans','Majorité'],['23 ans','Jury d’assises']])
+ case 'job':return shot(92,'Les métiers évoluent','Aujourd’hui, le Code du travail et les accords collectifs encadrent les conditions de travail.')
+ case 'world':return steps([['5 permanents','En bleu'],['10 élus','En doré']])+diagram(['Conseil de sécurité','cinq membres permanents','Chine, États-Unis, France, Royaume-Uni et Russie'])
+ case 'resist':return steps([['1940','Appel du 18 Juin'],['1944','Libération de Paris']])
+ case 'constitution':return steps([['Vote','Parlement'],['Promulgation','Président'],['Publication','Journal officiel']])
+ default:return ''
  }
 }
-function lessonOpen(key){
- let l=lessons.find(x=>x.id===key),qs=l.items.map(i=>BANK[i-1])
- let seen=new Set(),batch=[],at=Date.now()
- for(let q of qs){if(seen.has(q.c))continue;seen.add(q.c);batch.push({at,id:q.id});st.concepts[q.c].read=at}
+function zoomMap(n){
+ panel(n===30?'France et outre-mer':'Union européenne','<div class="row">'+btn('mapScale','Réduire','link','-1','disabled')+ '<span id="zoomVal" aria-live="polite">100 %</span>'+btn('mapScale','Agrandir','link','1')+'</div><div class="zoomBox" tabindex="0">'+photo(n,n===30?'Régions et départements':'Pays européens','mapFull',true)+'</div>'+(n===31?'<p>Les six fondateurs sont la France, l’Italie, l’Allemagne, la Belgique, les Pays-Bas et le Luxembourg.</p>':''),true)
+}
+const pager=(a,i,n)=>'<div class="pager">'+btn(a,icon('back')+'<span>Préc.</span>','link','-1','aria-label="Précédent" '+(!i?'disabled':''))+'<span>'+(i+1)+' / '+n+'</span>'+btn(a,'<span>Suite</span>'+icon('arrow'),'link','1','aria-label="Suivant" '+(i>=n-1?'disabled':''))+'</div>'
+const lessonIDs=l=>l.items.map(i=>BANK[i-1].id)
+const readCards=ids=>{
+ const seen=new Set(),at=Date.now(),batch=[]
+ for(let id of ids){const q=by.get(id);if(!q||seen.has(q.c))continue;seen.add(q.c);batch.push({at,id});st.concepts[q.c].read=at}
  D.reads.push(...batch);save(null,false,batch)
- panel(l.name,'<div class="course"><div class="brief"><div class="kicker">À retenir</div><p>'+l.tip+'</p></div>'+visuals(key)+'<h2>À toi de répondre</h2>'+methodBar()+btn('lessonTest','Me tester sur la fiche '+icon('arrow'),'primary',key)+btn('lessonDeck',icon('cards')+'Utiliser les cartes','tint top',key)+'<div class="list gap">'+qs.map(q=>item('fiche','book',q.free.prompt,'Lire la réponse',q.id)).join('')+'</div>'+btn('read',icon('doc')+'Livret du citoyen · p. '+l.p,'link','livret/'+l.p)+'<small>Les photographies, cartes géographiques et portraits proviennent du livret de mai 2026. Les scènes dessinées sont des évocations.</small></div>',true)
 }
-function shelf(){
- let due=deckDue(),seen=db.filter(q=>st.questions[q.id]?.flash&&!q.archived).length
- return '<section class="studyHero">'+photo(21,'','scenery',true)+'<div class="lead"><div class="kicker">Mémoire active</div><h2>Flashcards</h2><p>'+(due?plural(due,'carte')+' à revoir':seen?plural(seen,'carte')+' déjà évaluée'+(seen>1?'s':''):'Dis la réponse, puis retourne la carte.')+'</p>'+btn('deck','Réviser '+icon('arrow'),'primary')+'</div></section><div class="row"><h2>Fiches illustrées</h2>'+btn('allLessons','Tout voir '+icon('right'),'link small')+'</div><div class="shelf">'+lessons.map(l=>btn('lesson',photo(l.art)+'<b>'+l.name+'</b>','booklet',l.id)).join('')+'</div><div class="row"><h2>Bibliothèque</h2>'+btn('catalog','Rechercher '+icon('right'),'link small')+'</div>'
+const copyReading=()=>{let article=$('.course');if(!article)return false
+ let p=D.study,y=Math.round(Math.max(0,$('#sheet').scrollTop)),opened=all('.course details').flatMap((a,i)=>a.open?[i]:[])
+ if(p.last===article.dataset.id&&p.y===y&&String(p.opened)===String(opened))return false
+ Object.assign(p,{last:article.dataset.id,y,opened});return true
 }
-
-let deck=null,gesture=null
-const ratings=['À revoir','Difficile','Bien mémorisé','Parfaitement maîtrisé']
-const deckDue=()=>db.filter(q=>!q.archived&&!q.hold&&st.questions[q.id]?.flash?.due<=Date.now()).length
-function deckConfig(what='all',ids=null){
- update()
- deck={ids,all:[],index:0,back:false,rated:new Set(),queue:[]}
- panel('Cartes mémoire','<div class="stack" id="deckFilters">'+select('dt','Thème',[['','Tous les thèmes'],...themes],'')+select('ds','Cartes à revoir',[['all','Toutes les cartes'],['due','Rappels à faire'],['new','Cartes jamais évaluées'],['bad','Mes difficultés'],['fav','Mes favoris']],what||'all')+select('dn','Taille du paquet',[[5,'5 cartes'],[10,'10 cartes'],[20,'20 cartes'],[0,'Toute la sélection']],10)+'<div class="brief" id="df" aria-live="polite"></div>'+btn('deckRun','Ouvrir les cartes '+icon('arrow'),'primary')+'<small>Donne ta réponse à voix haute avant de retourner la carte. Même une réponse parfaite ne valide pas à elle seule une notion.</small></div>',true)
- deckForecast()
+let readingChanged=false,readingTimer
+function rememberScroll(){clearTimeout(readingTimer);if(copyReading())save()}
+$('#sheet').addEventListener('scroll',()=>{if($('.course')){clearTimeout(readingTimer);readingTimer=setTimeout(rememberScroll,280)}},{passive:true})
+function exactFact(q){
+ const main=unique([q.a,q.d].filter(Boolean))
+ let extras=unique((q.explain||[]).filter(x=>x&&!main.includes(x)&&x!==q.a+' '+q.d))
+ return '<div class="factLine" id="f-'+q.free.n+'"><b>'+esc(q.free.answer)+'</b>'+(main.filter(s=>plain(s).replace(/[.!]$/,'')!==plain(q.free.answer).replace(/[.!]$/,'')).map(x=>'<p>'+esc(x)+'</p>').join(''))+(extras.length?'<details class="nuances"><summary>Points de vigilance</summary><p class="situation">'+esc(q.q)+'</p>'+extras.map(t=>{
+   const option=q.explain.indexOf(t),wrong=!q.key.includes('abcd'[option])
+   return '<div class="comparePoint">'+(wrong?'<small>À écarter ici · '+esc(q.choices[option])+'</small>':'')+'<p>'+esc(t)+'</p></div>'
+  }).join('')+'</details>':'')+'</div>'
 }
-function deckForecast(){
- let theme=$('#dt').value,w=$('#ds').value,now=Date.now(),filter=deck.ids?new Set(deck.ids):null
- let eligible=db.filter(q=>!q.archived&&!q.hold&&(!filter||filter.has(q.id))&&(!theme||theme===q.t))
- let rank=q=>{let f=st.concepts[q.c],r=st.questions[q.id],a=r.flash
-  return a?.due<=now?0:!a&&(AC.review(f)||f.doubt||f.cardWeak)?1:!a?2:3}
- let a=eligible.filter(q=>{let f=st.concepts[q.c],a=st.questions[q.id].flash
-  return w==='all'||w==='fav'&&D.fav.includes(q.id)||w==='due'&&a?.due<=now||w==='new'&&!a||w==='bad'&&(AC.review(f)||f.doubt||f.cardWeak||a?.level<2)})
- let n=Math.min(a.length,+$('#dn').value||a.length)
- deck.queue=AC.shuffle(a).sort((a,b)=>rank(a)-rank(b)||(st.questions[a.id].flash?.due||0)-(st.questions[b.id].flash?.due||0)).slice(0,n).map(q=>q.id)
- $('#df').textContent=n?plural(n,'carte')+' sur '+a.length+' disponibles. Les rappels passent en premier.':w==='due'?'Aucune échéance pour le moment. Choisis toutes les cartes pour anticiper.':'Aucune carte dans cette sélection. Essaie un autre filtre.'
- $('[data-a=deckRun]').disabled=!n
+function lessonOpen(key,jump=null,resume=false,sibling=false,sequence=lessons){
+ if(!sequence.some(x=>x.id===key))sequence=lessons
+ const l=lessonMap.get(key);if(!l)return
+ const p=D.study,oldY=resume?p.y||0:0,opened=resume?p.opened||[]:[],x=sequence.indexOf(l)
+ const num=jump?.free?.n,part=l.parts.find(s=>s.nums.includes(num))
+ let coverImg=['pres','eubadge'].includes(l.id)?'':photo(l.art,l.art===93?'Les quinze sièges du Conseil de sécurité. Cinq sièges bleus pour les permanents, dix dorés pour les élus.':'','articlePic'+(l.art===30?' atlasMap':l.art===93?' seats':''),true)
+ let front=['pres','eubadge','map'].includes(l.id)
+ let prose=l.parts.map(s=>'<section class="chapter"><h3>'+esc(s.title)+'</h3><p>'+esc(s.body)+'</p><details class="deep" '+(part===s?'open':'')+'><summary>En pratique</summary>'+s.nums.map(n=>exactFact(BANK[n-1])).join('')+'</details></section>').join('')
+ let end=active()?btn('questionList','Questions associées '+icon('right'),'tint',key):'<div class="lessonTools">'+btn('lessonPractice','M’entraîner '+icon('arrow'),'primary',key)+btn('lessonDeck',icon('cards')+'Cartes','tint',key)+'</div>'+btn('questionList',nq(l.items.length)+' associée'+(l.items.length>1?'s':'')+icon('right'),'link centerLink',key)
+ let focus=num?'<div class="exactBanner"><span class="kicker">'+esc(part?.title||l.name)+'</span><p>'+esc(jump.a)+'</p>'+btn('locate','Voir le détail '+icon('right'),'link',num)+'</div>':''
+ let visual=visuals(key)
+ panel(l.name,'<article class="course" data-id="'+key+'"><div class="kicker">'+esc(l.t)+'</div>'+focus+'<div class="opener">'+coverImg+'<p>'+esc(l.lead)+'</p></div>'+(front?visual:'')+prose+(!front?visual:'')+'<aside class="memory"><div class="kicker">À toi de le dire</div>'+esc(l.tip)+'</aside>'+end+ (sequence.length>1?pager('lessonMove',x,sequence.length):'')+'</article>',$('#sheet').open&&!sibling)
+ $('.course').sequence=sequence
+ if(resume){all('.course details').forEach((el,i)=>el.open=opened.includes(i));$('#sheet').scrollTop=oldY}
+ readingChanged=true;p.visited=unique([...p.visited,key]);copyReading();readCards(lessonIDs(l))
 }
-const lag=ms=>ms<3600000?Math.round(ms/60000)+' min':ms<day?Math.round(ms/3600000)+' h':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(ms/day)+' j'
-function showCard(move=0){
- let d=deck;d.index=Math.max(0,Math.min(d.queue.length-1,d.index+move));d.back=false
- let q=by.get(d.queue[d.index]),r=st.questions[q.id],g=Oral.grid(q),n=d.queue.length
- let idx=d.index,star=favButton(q),note=r.flash?ratings[r.flash.level]+' · rappel le '+date(r.flash.due,true):'Première découverte'
- panel('Cartes mémoire','<article class="cardDesk"><div class="row"><strong>Carte '+(idx+1)+' / '+n+'</strong>'+star+'</div>'+meter(d.rated.size,n)+'<div class="row"><small>'+d.rated.size+' / '+n+' évaluées</small><small>'+esc(q.t)+'</small></div><div class="turntable" id="touch"><button type="button" class="flipBtn" data-a="flip" aria-label="Voir la réponse. '+esc(g.prompt)+'" aria-pressed="false"><span class="plate"><span class="plane front"><span class="kicker">De mémoire</span><span class="frontText">'+esc(g.prompt)+'</span><span class="turnCue">'+icon('errors')+'Voir la réponse</span></span><span class="plane reverse" inert aria-hidden="true"><span class="kicker">Réponse</span><strong>'+esc(g.answer)+'</strong><span>'+esc(q.d)+'</span><span class="turnCue">'+icon('errors')+'Revoir le recto</span></span></span></button></div><div id="ratezone"></div><div class="row turnnav">'+btn('cardPrev',icon('back')+'Avant','link','',idx?'':'disabled')+btn('deckEnd','Bilan','link')+btn('cardNext','Suite'+icon('arrow'),'link','',idx<n-1?'':'disabled')+'</div><p class="small center">'+(r.repetitions?plural(r.repetitions,'passage')+' · ':'')+esc(note)+'<br>Glisse sur la carte ou utilise les flèches.</p></article>')
+function practiceSettings(l){
+ let n=Math.min(5,l.items.length)
+ panel('Sur cette fiche','<div class="practice"><strong>'+esc(l.name)+'</strong>'+methodBar()+btn('lessonTest','Commencer · '+nq(n)+icon('arrow'),'primary',l.id)+btn('questionList','Choisir une question','link',l.id)+'</div>',true)
 }
-function turn(){
- const d=deck,q=by.get(d.queue[d.index]),r=st.questions[q.id],on=d.back=!d.back
- const button=$('.flipBtn');button.setAttribute('aria-pressed',String(on))
- button.setAttribute('aria-label',on?'Revoir la question. '+Oral.grid(q).answer+'. '+q.d:'Voir la réponse. '+Oral.grid(q).prompt)
- const front=$('.front'),back=$('.reverse')
- front.inert=on;back.inert=!on;front.setAttribute('aria-hidden',String(on));back.setAttribute('aria-hidden',String(!on))
- if(on){st.concepts[q.c].read=Date.now();D.reads.push({at:Date.now(),id:q.id});save(null,false,true)}
- $('#ratezone').innerHTML=on?(d.rated.has(q.id)?'<p class="brief">Évaluée · '+ratings[r.flash.level]+' · '+date(r.flash.due,true)+'</p>':'<h3>Comment t’en es-tu souvenu ?</h3><div class="ratings">'+ratings.map((x,i)=>{let a=AC.cardDelay(r,i,D.prefs);return btn('rating','<b>'+x+'</b><small>'+lag(a.due-a.at)+'</small>','grade g'+i,i)}).join('')+'</div>')+lessonMedia(q)+learnLink(q):''
+function relatedList(l){
+ panel('Questions associées','<div class="list">'+l.items.map(n=>{const q=BANK[n-1];return item('fiche',null,q.free.prompt,'',q.id)}).join('')+'</div>',true)
 }
-function advanceDeck(finish=false){
- let d=deck,missing=d.queue.findIndex((id,i)=>i>d.index&&!d.rated.has(id))
- if(missing<0)missing=d.queue.findIndex(id=>!d.rated.has(id))
- if(!finish&&missing>=0){d.index=missing;showCard();return}
- let cards=[...d.rated].map(k=>st.questions[k].flash).sort((a,b)=>a.due-b.due)
- let weak=cards.filter(a=>a.level<2).map(a=>a.id)
- panel('Bilan des cartes','<section class="box"><div class="kicker">Rappel actif</div><h2>'+cards.length+' / '+d.queue.length+' évaluées</h2>'+meter(cards.length,d.queue.length)+(cards.length?ratings.map((l,i)=>bar(l,cards.filter(a=>a.level===i).length,cards.length)).join('')+'<p>Prochain rappel de ce paquet le '+date(cards[0].due,true)+'.</p>':'<p>Aucune carte notée dans ce paquet.</p>')+'</section>'+(missing>=0?btn('continueCards','Reprendre le paquet','primary gap'):'')+(weak.length?btn('difficultCards','Revoir les cartes difficiles','secondary gap'):'')+btn('newDeck','Choisir un nouveau paquet','tint top')+btn('finishDeck','Terminer','link top'))
-}
-function rate(i){
- let d=deck,id=d.queue[d.index];if(!d.back||d.rated.has(id))return
- d.rated.add(id)
- let a={id,...AC.cardDelay(st.questions[id],i,D.prefs)}
- D.cards.push(a);save();update();advanceDeck()
-}
-function studyAction(a,v,b){
- switch(a){
-  case 'lesson':lessonOpen(v);break
-  case 'lessonTest':targetedRun(lessons.find(x=>x.id===v).items.map(i=>BANK[i-1].id));break
-  case 'facDoc':fac=true;zoom=2;reader('livret/'+v);break
-  case 'pinMap':$('#mapFocus').innerHTML=mapBody(+v);all('[data-a=pinMap]').forEach(x=>x.setAttribute('aria-pressed',x===b));break
-  case 'allLessons':panel('Fiches illustrées','<div class="list studyrow">'+lessons.map(l=>btn('lesson',photo(l.art)+'<span class="grow">'+l.name+'<small>'+nq(l.items.length)+'</small></span>'+icon('right'),'item',l.id)).join('')+'</div>');break
-  case 'catalog':$('#find').focus();$('#catalogue').scrollIntoView();break
-  case 'deck':deckConfig(v);break
-  case 'lessonDeck':deckConfig('all',lessons.find(x=>x.id===v).items.map(i=>BANK[i-1].id));break
-  case 'deckSelection':deckConfig('all',filterList);break
-  case 'newDeck':closeSheet(true);deckConfig();break
-  case 'difficultCards':{let ids=[...deck.rated].filter(k=>st.questions[k].flash.level<2);closeSheet(true);deckConfig('all',ids);break}
-  case 'deckRun':if(deck.queue.length){modalStack=[];showCard()}break
-  case 'flip':turn();break
-  case 'rating':rate(+v);break
-  case 'finishDeck':closeSheet(true);update();render(scrollY);break
-  case 'continueCards':advanceDeck();break
-  case 'cardPrev':showCard(-1);break
-  case 'cardNext':showCard(1);break
-  case 'deckEnd':advanceDeck(true);break
-  default:return false
- }
- return true
-}
-document.addEventListener('keydown',e=>{
- if(!$('.cardDesk')||e.altKey||e.ctrlKey||e.metaKey)return
- if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();showCard(e.key==='ArrowRight'?1:-1)}
-})
-document.addEventListener('pointerdown',e=>{gesture=e.target.closest('#touch')?{x:e.clientX,y:e.clientY,id:e.pointerId}:null})
-document.addEventListener('pointercancel',()=>gesture=null)
-document.addEventListener('pointerup',e=>{
- let s=gesture;gesture=null
- if(!s||s.id!==e.pointerId||!$('.cardDesk'))return
- let dx=e.clientX-s.x,dy=e.clientY-s.y
- if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5){
-  const block=ev=>{if(ev.target.closest('#touch')){ev.stopImmediatePropagation();ev.preventDefault()}}
-  document.addEventListener('click',block,true);setTimeout(()=>document.removeEventListener('click',block,true),300)
-  showCard(dx<0?1:-1)
- }
-})
-
 
 function choiceNotes(q,e){
  const notes=new Map()
@@ -1092,7 +1040,7 @@ function choiceNotes(q,e){
 }
 let draftTimeout
 const methodName=m=>m==='free'?'Réponses libres':'QCM'
-const photo=(i,alt='',cls='scene',eager=false)=>'<img src="'+IMAGES[i]+'" alt="'+esc(alt)+'" class="'+cls+'" decoding="async" '+(eager?'fetchpriority="high"':'loading="lazy"')+'>'
+const photo=(i,alt='',cls='scene',eager=false)=>'<img src="'+IMAGES[i]+'" alt="'+esc(alt)+'" class="'+cls+'" data-pic="'+i+'" decoding="async" '+(eager?'fetchpriority="high"':'loading="lazy"')+'>'
 function methodBar(help=false){
  if(active())return '<p class="small">Séance en cours · '+methodName(active().method)+'</p>'
  let opt=[['qcm','QCM','topic'],['free','Réponses libres','pen']]
@@ -1114,20 +1062,16 @@ function cover(s,n,mins,text){
  let name=s?.mode==='endless'?'Sans limite':s&&!n?'Ton bilan':nq(n)
  return '<section class="dayCover"><div class="landscape">'+photo(10,'','scenery',true)+'<div class="lead"><div class="kicker">'+(s?'En cours · '+methodName(s.method):'Séance du jour')+'</div><h2>'+name+'</h2><b class="icontext">'+icon('time')+(s?.mode==='endless'?'À ton rythme':n?'Environ '+mins+' min':'Dernière correction')+'</b></div></div><div class="below">'+(s?'':methodBar())+'<div class="startrow">'+btn(s?'resume':'startNow',(s?'Reprendre':'Commencer')+icon('arrow'),'primary')+(s?btn('finish','Terminer','link'):btn('adapt',icon('gear')+'Adapter','link'))+'</div></div></section>'+(s||st.events.length||focusTheme.length?'<p class="small dailytext">'+esc(text)+'</p>':'')
 }
-function homeLearn(){
- let due=deckDue(),last=st.events.findLast(x=>!x.e.ok&&AC.review(st.concepts[x.q.c]))
- let goal=last?.q||BANK[16],chapter=lessonFor(goal),specific=!!last&&!relevantLesson(goal)
- return '<h2>'+(last?'À consolider':'Le carnet')+'</h2><div class="list studyrow">'+btn(specific?'fiche':'lesson',photo(specific?motif[goal.t]:chapter.art)+'<span class="grow">'+esc(specific?goal.title||goal.s:chapter.name)+'<small>'+(last?'Suite à une erreur':'Fiche illustrée')+'</small></span>'+icon('right'),'item',specific?goal.id:chapter.id)+item('deck','cards',due?plural(due,'carte')+' à revoir':'Cartes mémoire',due?'Tes rappels sont prêts.':'Retourner, se noter, retenir.',due?'due':'')+'</div>'
-}
 function freeQuestion(s,q,e,header){
  return header+'<div class="enter"><div class="eyebrow">'+icon('pen')+esc(q.t)+'</div><h1 tabindex="-1" class="question" id="stem">'+esc(Oral.grid(q).prompt)+'</h1><label for="oralInput"><b>Ta réponse</b></label><textarea rows="4" id="oralInput" maxlength="1500" aria-describedby="hint" autocomplete="off" placeholder="Avec tes propres mots…">'+esc(e.text)+'</textarea><p id="hint" class="small">Tu peux dicter au clavier. Quelques mots suffisent si le sens est précis.</p>'+(exam()?'':'<p class="small">'+esc(s.reasons?.[e.id])+'</p>')+'</div><footer class="controls"><div class="row">'+(exam()?'<span></span>':check('doubt','J’hésite',e.doubt))+btn('skip','Je ne sais pas','link end')+'</div>'+btn('validate',exam()?'Enregistrer ma réponse':'Valider ma réponse','primary','',e.text?.trim()?'':'disabled')+'</footer>'
 }
 function gradeTitle(e){return e.grade==='check'&&e.self!==undefined?(e.self?'Correct · autoévalué':'À revoir · autoévalué'):Oral.labels[e.grade]}
 function freeFeedback(q,e,live=false){
  const r=e.skip?{}:Oral.evaluate(q,e.text),g=Oral.grid(q),why=[...new Set([q.d,q.tip||q.a].filter(x=>x&&x!==g.answer))]
+ const reason=r.grade!==e.grade&&!e.skip?Oral.evaluate(q,e.text,true).reason:r.reason
  const tone=e.ok?'mint':e.grade==='part'||e.grade==='check'?'cream':'pink'
  let self=e.grade==='check'&&e.self===undefined?'<section class="box gap"><strong>Avais-tu cette idée en tête ?</strong><p class="small">Ta réponse reste à confirmer tant que tu ne l’as pas évaluée. Une autoévaluation ne valide pas la maîtrise.</p><div class="grid">'+btn('known','Oui, je savais','tint',e.uid)+btn('unknown','Non, à revoir','secondary',e.uid)+'</div></section>':''
- return '<div class="verdict '+tone+'" '+(live?'id="verdict" role="status" tabindex="-1"':'')+'>'+icon(e.ok?'ok':tone==='cream'?'lamp':'no')+gradeTitle(e)+'</div><strong>'+esc(g.prompt)+'</strong><div class="written box"><div class="kicker">Ta réponse</div><p class="note">'+esc(e.skip?'Je ne sais pas':e.text)+'</p>'+(r.reason&&e.self===undefined?'<small>'+esc(r.reason)+'</small>':'')+'<hr><div class="kicker">Réponse attendue</div><p><strong>'+esc(g.answer)+'</strong></p></div>'+self+(why.length?'<h3>Pour comprendre</h3><p>'+esc(why[0])+'</p>':'')+lessonMedia(q)+(why.length>1&&(!lessonMedia(q)||why[1]!==q.tip)?'<div class="brief gap"><div class="eyebrow">'+icon('lamp')+'À retenir</div><p>'+esc(why[1])+'</p></div>':'')+learnLink(q)+'<details class="box"><summary>Ma note et les sources</summary>'+source(q)+note(q)+'<small>Formulation d’entraînement · correction locale indicative.</small></details>'+(e.due?'<p class="small">Rappel le '+date(e.due,true)+' · '+esc(e.why)+'</p>':'')
+ return '<div class="verdict '+tone+'" '+(live?'id="verdict" role="status" tabindex="-1"':'')+'>'+icon(e.ok?'ok':tone==='cream'?'lamp':'no')+gradeTitle(e)+'</div><strong>'+esc(g.prompt)+'</strong><div class="written box"><div class="kicker">Ta réponse</div><p class="note">'+esc(e.skip?'Je ne sais pas':e.text)+'</p>'+(reason&&e.self===undefined?'<small>'+esc(reason)+'</small>':'')+'<hr><div class="kicker">Réponse attendue</div><p><strong>'+esc(g.answer)+'</strong></p></div>'+self+(why.length?'<h3>Pour comprendre</h3><p>'+esc(why[0])+'</p>':'')+lessonMedia(q)+(why.length>1&&(!lessonMedia(q)||why[1]!==q.tip)?'<div class="brief gap"><div class="eyebrow">'+icon('lamp')+'À retenir</div><p>'+esc(why[1])+'</p></div>':'')+learnLink(q)+'<details class="box"><summary>Ma note</summary>'+note(q)+'<small>Formulation d’entraînement · correction locale indicative.</small></details>'+(e.due?'<p class="small">Rappel le '+date(e.due,true)+' · '+esc(e.why)+'</p>':'')
 }
 function resolveAmbiguity(uid,b){
  let s=D.sessions.find(x=>x.events.some(e=>e.uid===uid)),e=s?.events.find(x=>x.uid===uid)
@@ -1167,7 +1111,7 @@ function extraAction(a,v,b){
   case 'clearDate':$('#date').value='';D.prefs.date='';refreshDate();save();$('#date').focus();break
   case 'skip':if(evt()&&!evt().done)submit(true);break
   case 'known':case 'unknown':resolveAmbiguity(v,a==='known');break
-  default:return studyAction(a,v,b)
+  default:return false
  }
  return true
 }
@@ -1184,6 +1128,414 @@ document.addEventListener('focusin',()=>requestAnimationFrame(keyboard))
 document.addEventListener('focusout',()=>requestAnimationFrame(keyboard))
 
 
+// Une décision par niveau. Les préférences avancées restent dans le panneau.
+let trainingMode='smart',focusScope='',bookTab='read',searchTerm='',subject='',onlyWeak=false,trendMode='all'
+const clearViews=()=>{trainingMode='smart';focusScope=subject=searchTerm='';bookTab='read';onlyWeak=false;deck=null;trendMode='all'}
+const subHead=(name,p)=>'<div class="row">'+btn('go',icon('back')+(p==='book'?'Réviser':'Progrès'),'link',p)+ib('settings','gear','Réglages')+'</div><h1>'+name+'</h1>'
+const iconRow=(a,i,t,v='',attr='')=>btn(a,icon(i)+'<span class="grow">'+esc(t)+'</span>'+icon('right'),'slim',v,attr)
+const weakQ=q=>{const f=st.concepts[q.c];return ['Fragile','À réactiver'].includes(f.state)||AC.review(f)||f.doubt||f.cardWeak}
+const lessonWeak=l=>l.items.some(n=>weakQ(BANK[n-1]))
+const shortList=l=>l.items.map(i=>BANK[i-1])
+const illustration=(l,act='lesson',detail='',val=l.id)=>btn(act,photo(l.art,'','thumb')+'<span class="grow">'+esc(l.name)+(detail?'<small>'+esc(detail)+'</small>':'')+'</span>'+icon('right'),'item illustratedRow',val)
+function homeLearn(){
+ let due=deckDue(),last=st.events.findLast(x=>weakQ(x.q)&&lessonFor(x.q)),read=lessonMap.get(D.study.last),x=last?lessonFor(last.q):read||lessons.find(l=>!D.study.visited.includes(l.id))||lessons[0]
+ let reminder=D.study.deck
+ return '<h2>'+(last?'À consolider':read?'Reprendre':'Le carnet')+'</h2><div class="list">'+illustration(x,last?'explain':read?'resumeReading':'lesson',last?'Revoir cette notion':read?'Continuer la lecture':'Fiche illustrée',last?.q.id||x.id)+iconRow(reminder?'resumeDeck':'deck','cards',reminder?'Reprendre les cartes':due?plural(due,'carte')+' à revoir':'Cartes mémoire','today')+'</div>'
+}
+function quickSetup(){
+ let mode=trainingMode
+ return {mode,scope:'all',count:mode==='exam'?20:mode==='endless'?12:10,minutes:mode==='exam'?20:D.prefs.minutes,themes:focusScope?[focusScope]:[],subs:[],origin:'',level:0,fav:false,method:D.prefs.method}
+}
+function training(){
+ let s=active(),q=s&&by.get(evt().id)
+ if(s)return head('S’entraîner')+'<section class="studyHero resume">'+photo(pictureFor(q)??21,'','scenery',true)+'<div class="lead"><div class="kicker">En cours</div><h2>'+methodName(s.method)+'</h2><p>'+esc(q.t)+' · Question '+s.events.length+'</p>'+btn('resume','Reprendre '+icon('arrow'),'primary')+'</div></section>'+btn('finish','Terminer cette séance','link centerLink')
+ let c=quickSetup(),pool=AC.filter(db,st,c,D),n=Math.min(c.count,pool.length),end=c.mode==='endless',examMode=c.mode==='exam'
+ let list=[['smart','play','Classique'],['endless','endless','Sans limite'],['exam','exam','Conditions réelles']]
+ let weak=pool.filter(weakQ),late=pool.filter(q=>st.concepts[q.c].overdue)
+ let hint=examMode?'20 min · Correction au bilan':end?'Une question à la fois, à ton rythme.':nq(n)+' · Environ '+Math.max(1,Math.round(n*AC.estimate(st,pool,5,c.method).seconds/60))+' min'
+ return head('S’entraîner')+'<section class="prep">'+methodBar()+btn('topics',art(focusScope?motif[focusScope]:0,'tinyArt')+'<span class="grow">'+esc(focusScope||'Tous les thèmes')+'</span>'+icon('right'),'scope')+'<div role="group" aria-label="Format de séance" class="types">'+list.map(([k,i,l])=>btn('styleMode',icon(i)+'<span>'+l+'</span>','',k,'aria-pressed="'+(k===c.mode)+'"')).join('')+'</div><div class="row caption"><span>'+hint+'</span>'+btn('tweak',icon('gear')+'<span>Options</span>','link configureBtn','','aria-label="Personnaliser la séance"')+'</div>'+btn('instant','Commencer'+(examMode?' · '+nq(n):'')+icon('arrow'),'primary')+'</section><div class="links group4">'+(weak.length?iconRow('boost','lamp',plural(unique(weak.map(q=>q.c)).length,'notion')+' à renforcer'):late.length?iconRow('rush','errors','Faire mes rappels'):iconRow('diag','target','Diagnostic'))+iconRow('paths','topic','Autres entraînements')+'</div>'
+}
+function moreTraining(){
+ panel('Autres entraînements','<div class="list">'+[['diag','target','Diagnostic'],['timed','time','Contre la montre'],['mode','new','Questions inédites','new'],['missed','errors','Mes erreurs'],['weak','lamp','Points faibles'],['due','cal','Rappels du jour'],['favorites','star','Favoris'],['pending','play','À terminer'],['mode','topic','Séance par thème','topic'],['mode','smart','Révision intelligente','smart']].map(x=>iconRow(...x)).join('')+'</div>')
+}
+function chooseSubject(action,selected,all=true){
+ panel('Thèmes','<div class="list">'+(all?['',...themes]:themes).map(x=>btn(action,art(motif[x]||0,'tinyArt')+'<span class="grow">'+esc(x||'Tous les thèmes')+'</span>'+((x===selected)?icon('ok'):icon('right')),'item',x,'aria-pressed="'+(x===selected)+'"')).join('')+'</div>')
+}
+let searchable,shownLessons=[]
+function shelfList(){
+ if(!searchable)searchable=new Map(lessons.map(l=>[l,plain([l.name,l.lead,l.tip,l.t,...l.parts.flatMap(p=>[p.title,p.body]),...shortList(l).flatMap(q=>[q.t,q.q,q.s,q.title,q.a,q.d,q.free.prompt,q.free.answer,...q.explain]),...(l.id==='pres'?presidents.flat():l.id==='dates'?chronology.flat():l.id==='map'?places.flat():[])].join(' '))]))
+ let words=plain(searchTerm).split(/\s+/).filter(Boolean)
+ let a=lessons.filter(l=>(!subject||l.t===subject||shortList(l).some(q=>q.t===subject))&&(!onlyWeak||lessonWeak(l))&&words.every(w=>searchable.get(l).includes(w)))
+ if(words.length)a.sort((x,y)=>Number(plain(y.name).includes(plain(searchTerm)))-Number(plain(x.name).includes(plain(searchTerm))))
+ shownLessons=a
+ let old=lessonMap.get(D.study.last),first=!subject&&!words.length&&!onlyWeak
+ let cont=first&&old?'<div class="list resumeRead">'+illustration(old,'resumeReading','Reprendre ma lecture')+'</div>':''
+ if(!a.length)return '<p class="brief">Aucune fiche pour cette sélection.</p>'+btn('resetShelf','Voir toutes les fiches','link')
+ if(first){
+  const read=D.study.visited.length
+  let picks=lessons.filter(l=>l!==old).sort((a,b)=>+lessonWeak(b)-+lessonWeak(a)||+D.study.visited.includes(a.id)-+D.study.visited.includes(b.id))
+  const used=new Set()
+  picks=picks.filter(l=>!used.has(l.t)&&used.add(l.t))
+  return cont+'<div class="row"><h2>'+(picks.some(lessonWeak)?'Pour toi':'À découvrir')+'</h2>'+btn('allLessons','Tout voir '+icon('right'),'link small')+'</div><div class="shelf">'+picks.map(l=>btn('lesson',photo(l.art)+'<b>'+esc(l.name)+'</b>','booklet',l.id)).join('')+'</div><div class="row"><h2>Thèmes</h2><small>'+read+' / '+lessons.length+' consultées</small></div><div class="subjectGrid">'+themes.map(t=>{let group=lessons.filter(l=>l.t===t),n=group.filter(l=>D.study.visited.includes(l.id)).length;return btn('setSubject',art(motif[t],'tinyArt')+'<span class="grow">'+esc(t)+(n?meter(n,group.length):'')+'</span>'+icon('right'),'slim',t)}).join('')+'</div>'
+ }
+ return '<div class="row"><h2>'+plural(a.length,'fiche')+'</h2>'+btn('resetShelf','Tout effacer','link')+'</div><div class="list">'+a.map(l=>illustration(l,'lesson',lessonWeak(l)?'À renforcer':D.study.visited.includes(l.id)?'Déjà lue':l.t)).join('')+'</div>'
+}
+function refreshShelf(){
+ if(!$('#shelfContent'))return
+ $('#shelfContent').innerHTML=shelfList()
+ $('#shelfContent').classList.toggle('match',!!searchTerm)
+}
+function library(){
+ const reading=bookTab==='read'
+ return head('Réviser')+'<div class="segment split" role="group" aria-label="Réviser">'+[['read','book','Comprendre'],['memory','cards','Mémoriser']].map(([k,i,l])=>btn('bookTab',icon(i)+l,'',k,'aria-pressed="'+(k===bookTab)+'"')).join('')+'</div><section id="bookview">'+(reading?'<div class="tools4"><label class="sr" for="searchAtlas">Chercher dans les fiches</label><input id="searchAtlas" placeholder="Chercher une notion…" type="search" value="'+esc(searchTerm)+'">'+ib('refine','gear','Filtrer les fiches','',!!subject||onlyWeak)+'</div>'+(onlyWeak||subject?btn('resetShelf',icon('no')+esc([subject,onlyWeak?'À renforcer':''].filter(Boolean).join(' · ')),'link'):'')+'<div id="shelfContent">'+shelfList()+'</div><div class="secondaryLinks">'+iconRow('comparisons','lamp','À ne pas confondre')+iconRow('openBank','topic','Toutes les questions')+'</div>':memoryShelf())+'</section>'
+}
+function refine(){
+ panel('Filtrer les fiches','<div class="stack">'+select('atlasTheme','Thème',[['','Tous les thèmes'],...themes],subject)+check('weakCheckbox','À renforcer uniquement',onlyWeak)+btn('filterStudy','Afficher les fiches','primary')+btn('resetShelf','Effacer les filtres','link')+'</div>')
+}
+function overview(){
+ const pool=national(),seen=new Set(),a=pool.filter(q=>!seen.has(q.c)&&seen.add(q.c))
+ const got=a.filter(q=>st.concepts[q.c].state==='Maîtrisée'),weak=a.filter(weakQ),working=a.filter(q=>st.concepts[q.c].shown||st.concepts[q.c].cardWeak)
+ return {a,got,weak,working}
+}
+function progress(){
+ const {a,got,weak,working}=overview(),ratio=got.length/a.length,exposed=working.length/a.length
+ const circ=(v,c,off=0)=>'<circle cx="60" cy="60" r="51" pathLength="100" stroke="'+c+'" stroke-dasharray="'+v*100+' 100" stroke-dashoffset="'+off+'"/>'
+ let ring='<svg aria-hidden="true" class="gauge" viewBox="0 0 120 120">'+circ(1,'var(--line)')+circ(exposed,'var(--accent)')+circ(ratio,'var(--good)')+'</svg>'
+ if(!st.events.length&&!D.cards.length&&!active())return head('Progrès')+'<section class="studyHero warmup">'+photo(71,'','scenery',true)+'<div class="lead"><div class="kicker">Point de départ</div><h2>Où en es-tu ?</h2><p>Un diagnostic sur les huit thèmes.</p>'+btn('diag','Me situer '+icon('arrow'),'primary')+'</div></section><div class="row"><h2>Mes notions</h2>'+ib('meaning','lamp','Comprendre mes indicateurs')+'</div><div class="list">'+iconRow('progressList','book','Explorer les thèmes','all')+iconRow('go','chart','Statistiques détaillées','analysis')+'</div>'
+ const title=!working.length?'Premier repère':ratio>=.85?'Bases solides':ratio>=.5?'En bonne voie':working.length>0.25*a.length?'Consolidation':'Découverte'
+ let advice=active()?['resume','Reprendre ma séance']:weak.length?['boostAll','Revoir mes points faibles']:deckDue()?['reviewDue','Réviser mes cartes']:!working.length?['diag','Faire le diagnostic']:a.some(q=>st.concepts[q.c].choiceOK&&!st.concepts[q.c].independent)?['recallFocus','Répondre sans les choix']:['startNow','Séance du jour']
+ return head('Progrès')+'<div class="stats4"><div><section class="box summary4"><div class="prepLine"><div class="ring">'+ring+'<strong>'+Math.round(100*ratio)+'<small>%</small></strong></div><div><h2>'+title+'</h2><span>'+got.length+' / '+a.length+' notions maîtrisées</span>'+btn('progressList',weak.length?plural(weak.length,'notion')+' à renforcer':'Voir mes acquis','link',weak.length?'weak':'all')+'</div></div>'+btn(advice[0],advice[1]+icon('arrow'),'primary')+'</section><div class="row"><h2>Évolution</h2>'+ib('meaning','lamp','Comprendre mes indicateurs')+'</div><section class="box trend">'+format([['all','Tout'],['qcm','QCM'],['free','Libre'],['cards','Cartes']],'trend',trendMode)+'<div id="trend" aria-live="polite">'+trend()+'</div></section></div><div><div class="row"><h2>Par thème</h2><small>Maîtrise</small></div><div class="themeBars">'+themes.map(t=>{
+ let items=themeConcepts(t),n=items.filter(q=>st.concepts[q.c].state==='Maîtrisée').length,w=items.filter(weakQ).length
+ return btn('themeView','<span class="grow"><span class="row">'+esc(t)+'<span>'+n+' / '+items.length+'</span></span>'+meter(n,items.length)+'</span>'+icon('right'),'slim',t,w?'aria-label="'+esc(t)+', '+n+' maîtrisées sur '+items.length+', '+w+' à renforcer"':'')
+ }).join('')+'</div><div class="secondaryLinks">'+iconRow('history','time','Mes séances')+iconRow('go','chart','Statistiques détaillées','analysis')+'</div></div></div>'
+}
+function trend(){
+ let points=trendMode==='cards'?D.cards.filter(a=>by.get(a.id)?.kind!=='P').map(a=>[a.at,a.level>=2]):st.events.filter(x=>x.q.kind!=='P'&&(trendMode==='all'||(x.e.method||'qcm')===trendMode)).map(x=>[x.e.done,x.e.ok&&!(x.e.method==='free'&&(x.e.self||x.e.doubt))])
+ let periods=Array.from({length:6},(_,i)=>{let end=new Date();end.setHours(0,0,0,0);end.setDate(end.getDate()+1-7*(5-i));let start=new Date(end);start.setDate(start.getDate()-7);let xs=points.filter(([t])=>t>=+start&&t<+end),ok=xs.filter(x=>x[1]).length;return {n:xs.length,ok,rate:xs.length?Math.round(ok*100/xs.length):null,date:start.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}})
+ let last=periods[5],prev=periods[4],diff=last.rate-prev.rate
+ if(!periods.some(p=>p.n))return '<p class="small gap">Aucune '+(trendMode==='cards'?'carte évaluée':'réponse')+' ces six dernières semaines.</p>'+btn(trendMode==='cards'?'reviewDue':trendMode==='free'?'recallFocus':'go','Commencer '+icon('arrow'),'link','play')
+ return '<div class="change"><strong>'+(last.n?last.rate+' %':'—')+'</strong><span>'+(trendMode==='cards'?'Cartes bien mémorisées':trendMode==='free'?'Restitution sans aide':trendMode==='all'?'Réussite aux questions':'Réussite en QCM')+' · 7 jours</span></div><small>'+(prev.n&&last.n?(diff>0?'+':'')+diff+' pt par rapport aux 7 jours précédents':last.n?last.ok+' sur '+last.n+' cette semaine':'Aucune activité cette semaine')+'</small><div class="spark">'+periods.map(p=>'<div class="stick"><small>'+(p.n?p.rate+' %':'—')+'</small><div><i style="height:'+(p.rate||0)+'%"></i></div><small>'+p.date+'</small></div>').join('')+'</div>'
+}
+const themeConcepts=t=>[...new Map(national().filter(q=>q.t===t).map(q=>[q.c,q])).values()]
+function themeView(t){
+ let qs=themeConcepts(t),groups=[['Maîtrisées',q=>st.concepts[q.c].state==='Maîtrisée'],['À renforcer',weakQ],['À découvrir',q=>!st.concepts[q.c].shown&&!weakQ(q)],['En cours',q=>st.concepts[q.c].shown&&!weakQ(q)&&st.concepts[q.c].state!=='Maîtrisée']]
+ panel(t,btn('practiceTheme','Travailler ce thème '+icon('arrow'),'primary',t)+groups.map(([name,filter])=>{
+ let a=qs.filter(filter);if(!a.length)return ''
+ return '<details class="gap"><summary>'+name+' · '+a.length+'</summary>'+a.map(q=>item('explain','book',q.free.prompt,lessonFor(q).name,q.id)).join('')+'</details>'
+ }).join(''))
+}
+function action4(a,v,b){
+ switch(a){
+ case 'go':if(v==='book'&&page==='catalogue'){bookTab='read';go('book');break}return false
+ case 'styleMode':trainingMode=v;render(scrollY);keepSelected(a,v);break
+ case 'topics':chooseSubject('chooseTheme',focusScope);break
+ case 'chooseTheme':focusScope=v;closeSheet(true);render(scrollY);break
+ case 'instant':start(quickSetup());break
+ case 'instantEndless':start({mode:'endless',count:12});break
+ case 'boost':case 'boostAll':case 'rush':start({mode:'smart',themes:a==='boostAll'||!focusScope?[]:[focusScope],state:a==='rush'?'late':'weak',count:Math.min(8,AC.filter(db,st,{themes:a==='boostAll'||!focusScope?[]:[focusScope],state:a==='rush'?'late':'weak'},D).length)});break
+ case 'paths':moreTraining();break
+ case 'tweak':configure(trainingMode,quickSetup());break
+ case 'bookTab':bookTab=v;render(0);keepSelected(a,v);animateIn($('#bookview'));break
+ case 'setSubject':subject=v;render(0);break
+ case 'refine':refine();break
+ case 'filterStudy':subject=$('#atlasTheme').value;onlyWeak=$('#weakCheckbox').checked;closeSheet(true);render(0);break
+ case 'resetShelf':subject=searchTerm='';onlyWeak=false;closeSheet(true);render(0);break
+ case 'allLessons':panel('Toutes les fiches',themes.map(t=>'<h3>'+esc(t)+'</h3><div class="list">'+lessons.filter(l=>l.t===t).map(l=>illustration(l)).join('')+'</div>').join(''));break
+ case 'openBank':lib=defLib();go('catalogue');break
+ case 'resumeReading':lessonOpen(D.study.last,null,true);break
+ case 'lesson':lessonOpen(v,null,false,false,!$('#sheet').open&&page==='book'&&(subject||searchTerm.trim()||onlyWeak)?shownLessons:lessons);break
+ case 'lessonMove':{let el=$('.course'),l=lessonMap.get(el.dataset.id),group=el.sequence||lessons,next=group[group.indexOf(l)+Number(v)];if(next)lessonOpen(next.id,null,false,true,group);break}
+ case 'lessonPractice':practiceSettings(lessonMap.get(v));break
+ case 'questionList':relatedList(lessonMap.get(v));break
+ case 'lessonTest':targetedRun(lessonIDs(lessonMap.get(v)),5);break
+ case 'explain':{let q=by.get(v);if(q?.lesson)lessonOpen(q.lesson,q);else fiche(v);break}
+ case 'locate':{let f=$('#f-'+v);if(f){f.closest('details').open=true;f.scrollIntoView({block:'start'});animateIn(f)}break}
+ case 'zoomMap':zoomMap(+v);break
+ case 'mapScale':{let img=$('.mapFull'),n=Math.max(1,Math.min(4,parseInt($('#zoomVal').textContent)/100+Number(v)));img.style.width=n*100+'%';$('#zoomVal').textContent=n*100+' %';all('[data-a=mapScale]').forEach(x=>x.disabled=n===1&&x.dataset.v==='-1'||n===4&&x.dataset.v==='1');break}
+ case 'pinMap':$('#mapFocus').innerHTML=mapBody(+v);all('[data-a=pinMap]').forEach(x=>x.setAttribute('aria-pressed',x===b));animateIn($('#mapFocus i'));break
+ case 'trend':trendMode=v;all('[data-a=trend]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#trend').innerHTML=trend();drawCharts();break
+ case 'meaning':panel('Comment lire tes progrès ?','<h3>Maîtrise dans le temps</h3><p>Une notion demande au moins '+D.prefs.master+' réussites espacées sur '+plural(D.prefs.span,'jour')+' minimum, avec des formulations différentes quand elles existent. Lire ou retourner une carte ne suffit pas. Le pourcentage indique la part des notions maîtrisées.</p><h3>Sur six semaines</h3><p>Chaque barre regroupe sept jours. « Tout » réunit QCM et réponses libres. Une réponse libre hésitante ou autoévaluée ne compte pas comme un rappel autonome. Les cartes reflètent tes deux meilleures appréciations. Un tiret indique une période sans activité.</p><p>Les questions personnelles restent dans ton historique.</p>');break
+ case 'themeView':themeView(v);break
+ case 'practiceTheme':start({mode:'smart',count:8,themes:[v]});break
+ case 'progressList':{let {a,weak,working,got}=overview()
+ panel('Mes acquis',[['À renforcer',weak],['Maîtrisées',got],['En cours',working.filter(q=>!got.includes(q)&&!weak.includes(q))],['À découvrir',a.filter(q=>!working.includes(q))]].map(([label,qs],i)=>qs.length?'<details '+(!i?'open':'')+'><summary>'+label+' · '+qs.length+'</summary>'+unique(qs.map(q=>q.lesson)).map(k=>illustration(lessonMap.get(k),'explain',plural(qs.filter(q=>q.lesson===k).length,'notion'),qs.find(q=>q.lesson===k).id)).join('')+'</details>':'').join(''));break}
+ case 'method':if($('#sheet').open&&!active()&&!$('#configure')&&!$('[data-a=diagRun]')){
+  D.prefs.method=v;save();all('[data-a=method]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===v));pulse(b);break
+ }return false
+ default:return deckAction(a,v,b)
+ }
+ return true
+}
+
+let deck=null,gesture=null,pendingDeck=null,deckBusy=false,deckFilter=null,deckPreview=[],cardEpoch=0
+const ratings=['À revoir','Difficile','Bien mémorisé','Parfaitement maîtrisé']
+const lag=ms=>ms<3600000?Math.round(ms/60000)+' min':ms<day?Math.round(ms/3600000)+' h':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(ms/day)+' j'
+const deckDue=()=>db.filter(q=>!q.archived&&!q.hold&&st.questions[q.id]?.flash?.due<=Date.now()).length
+const deckTypes={today:'Révisions du jour',bad:'À renforcer',new:'Nouvelles cartes',hard:'Cartes difficiles',all:'Révision générale',fav:'Mes favoris',due:'Rappels échus'}
+function chooseCards(mode='today',theme='',count=10,ids=null,level=0,order='auto'){
+ const now=Date.now(),filter=ids&&new Set(ids)
+ let found=[]
+ for(let q of db){
+  if(q.archived||q.hold||filter&&!filter.has(q.id)||theme&&theme!==q.t||level&&level!==q.level)continue
+  let r=st.questions[q.id],f=st.concepts[q.c],a=r.flash,due=a?.due<=now,weak=weakQ(q),hard=a?.level<2
+  if(mode==='new'&&a||mode==='bad'&&!weak||mode==='hard'&&!hard||mode==='fav'&&!D.fav.includes(q.id)||mode==='due'&&!due||mode==='today'&&a&&!due)continue
+  const rank=due?0:weak?1:f.overdue?2:!a?3:4
+  found.push({q,rank,due:a?.due||0,level:a?.level??4})
+ }
+ let xs=AC.shuffle(found)
+ if(order!=='random')xs.sort((a,b)=>(order==='hard'?a.level-b.level:0)||a.rank-b.rank||a.due-b.due)
+ const used=new Set(),first=[],more=[]
+ for(let x of xs){(used.has(x.q.c)&&x.rank!==0?more:first).push(x.q.id);used.add(x.q.c)}
+ return [...first,...more].slice(0,count||Infinity)
+}
+function memoryShelf(){
+ let d=D.study.deck,due=deckDue(),now=chooseCards('today'),a=d?'resumeDeck':'deck',v=now.length?'today':'all'
+ let n=d?d.queue.length-d.rated.length:now.length||chooseCards('all').length
+ let title=d?'Reprendre':now.length?'Aujourd’hui':'Révision libre'
+ const hero='<div class="studyHero stackCover">'+photo(21,'','scenery',true)+'<div class="lead"><div class="kicker">Cartes mémoire</div><h2>'+title+'</h2><p>'+plural(n,'carte')+(d?n>1?' restantes':' restante':due?' · '+Math.min(due,n)+' à revoir':'')+'</p>'+btn(a,(d?'Continuer':'Commencer')+icon('arrow'),'primary',v)+'</div></div>'
+ let groups=[...(d?[['today','cal']]:[]),['bad','lamp'],['new','new'],['hard','errors'],['all','cards'],['fav','star']]
+ let seen=db.filter(q=>!q.archived&&!q.hold&&st.questions[q.id].flash).length
+ return hero+'<div class="row"><h2>Autres séries</h2>'+'</div><div class="list">'+groups.map(([k,i])=>{let available=chooseCards(k,'',1).length;return available?iconRow('deck',i,deckTypes[k],k):''}).join('')+iconRow('deckTopics','topic','Par thème')+'</div>'+btn('deckOptions',icon('gear')+'Personnaliser une série','link centerLink')+(seen?'<small class="center">'+plural(seen,'carte')+' déjà évaluée'+(seen>1?'s':'')+'</small>':'')
+}
+function deckOptions(ids=null){
+ deckFilter=ids
+ panel('Ma série','<div class="stack" id="deckFilters">'+select('dt','Thème',[['','Tous les thèmes'],...themes],'')+select('ds','Cartes',Object.entries(deckTypes),ids?'all':'today')+select('dn','Quantité',[[5,'5 cartes'],[10,'10 cartes'],[20,'20 cartes'],[40,'40 cartes'],[0,'Toutes']],10)+select('dl','Difficulté',levels.map((x,i)=>[i,x]),0)+select('do','Ordre',[['auto','Priorités et diversité'],['hard','Difficulté en priorité'],['random','Aléatoire']],'auto')+'<small id="df" aria-live="polite"></small>'+btn('deckRun','Commencer','primary')+'</div>')
+ deckForecast()
+}
+function deckForecast(){
+ deckPreview=chooseCards($('#ds').value,$('#dt').value,+$('#dn').value,deckFilter,+$('#dl').value,$('#do').value)
+ $('#df').textContent=deckPreview.length?plural(deckPreview.length,'carte')+' dans la série.':'Aucune carte disponible. Change la sélection.'
+ $('[data-a=deckRun]').disabled=!deckPreview.length
+}
+function change4(b){if(b.closest('#deckFilters')){deckForecast();return true}return false}
+function rememberDeck(){
+ D.study.deck={index:deck.index,back:deck.back,queue:deck.queue.slice(),rated:[...deck.rated]}
+}
+function beginDeck(ids,force=false){
+ if(!ids?.length){toast('Aucune carte disponible dans cette sélection.');return}
+ if(!force&&D.study.deck){
+  pendingDeck=ids
+  panel('Une série est en pause','<div class="stack"><p>Les cartes déjà évaluées restent enregistrées.</p>'+btn('resumeDeck','Reprendre la série','primary')+btn('freshDeck','Commencer la nouvelle série','tint')+'</div>',true);return
+ }
+ deck={index:0,back:false,rated:new Set(),queue:ids};rememberDeck();save();openDeck()
+}
+function openDeck(){
+ cardEpoch++;deckBusy=false;gesture=null;modalStack=[]
+ panel('Cartes mémoire','<article class="cardDesk"><div class="row"><b id="cardIndex" aria-live="polite"></b><span id="star"></span></div><div id="advancement">'+meter(0,deck.queue.length)+'</div><div id="cardArea"></div><div id="ratezone"></div><div id="cardNav"></div><div id="footCard"></div></article>')
+ showCard(0)
+}
+function showCard(direction=1){
+ const d=deck,q=by.get(d.queue[d.index]),r=st.questions[q.id],n=d.queue.length,g=Oral.grid(q)
+ const hint=visualFor(q,'cardArt')
+ const cue='<span class="turnCue">'+icon('errors')+'Voir la réponse</span>'
+ const back='<span class="plane reverse"><span class="kicker">Réponse</span><strong>'+esc(g.answer)+'</strong><span class="backDetail">'+hint+'<span>'+esc(q.d)+'</span></span><span class="turnCue">'+icon('errors')+'Revoir le recto</span></span>'
+ const front='<span class="plane front"><span class="kicker">'+esc(q.t)+'</span><span class="frontText">'+esc(g.prompt)+'</span>'+cue+'</span>'
+ $('#star').innerHTML=favButton(q)
+ $('#cardIndex').textContent='Carte '+(d.index+1)+' / '+n
+ $('#advancement i').style.width=(d.rated.size/n*100)+'%'
+ $('#cardArea').innerHTML='<div class="turntable" data-stack="'+Math.min(2,n-d.index-1)+'"><div id="touch">'+btn('flip','<span class="plate">'+front+back+'</span>','flipBtn','','aria-pressed="'+d.back+'"')+'</div></div>'
+ $('#cardNav').innerHTML='<div class="pager">'+btn('cardPrev',icon('back')+'<span>Préc.</span>','link','','aria-label="Carte précédente" '+(!d.index?'disabled':''))+btn('deckEnd','Bilan','link')+btn('cardNext','<span>Suite</span>'+icon('arrow'),'link','','aria-label="Carte suivante" '+(d.index===n-1?'disabled':''))+'</div>'
+ $('#footCard').innerHTML='<small class="center">'+(r.flash?ratings[r.flash.level]+' · rappel le '+date(r.flash.due,true):'Première découverte')+'</small>'
+ revealFace(false)
+ $('#sheet').scrollTop=0
+ const distance=direction*48
+ motion($('#touch'),[{opacity:.4,transform:'translate3d('+distance+'px,10px,0) rotate('+(direction*3)+'deg) scale(.96)'},{opacity:1,transform:'none'}],direction?320:230,spring)
+ if(direction)$('.flipBtn').focus({preventScroll:true})
+}
+function revealFace(switched){
+ const d=deck,q=by.get(d.queue[d.index]),r=st.questions[q.id],on=d.back
+ const button=$('.flipBtn')
+ button.setAttribute('aria-pressed',String(on))
+ button.setAttribute('aria-label',on?'Revoir la question. '+Oral.grid(q).answer+'. '+q.d:'Voir la réponse. '+Oral.grid(q).prompt)
+ const front=$('.front'),back=$('.reverse')
+ front.inert=on;back.inert=!on;front.setAttribute('aria-hidden',String(on));back.setAttribute('aria-hidden',String(!on))
+ if(switched){rememberDeck();if(on)readCards([q.id]);else save()}
+ $('#ratezone').innerHTML=on?(d.rated.has(q.id)?'<p class="brief">'+ratings[r.flash.level]+' · déjà évaluée</p>':'<div class="ratings" role="group" aria-label="Comment t’en es-tu souvenu ?">'+ratings.map((x,i)=>{const a=AC.cardDelay(r,i,D.prefs);return btn('rating',x+'<small>'+lag(a.due-a.at)+'</small>','g'+i,i)}).join('')+'</div>')+btn(q.lesson?'explain':'fiche',icon('book')+'Relire la notion','link centerLink',q.id):''
+ if(on&&switched){cascade(all('#ratezone .ratings button'),90);motion($('.cardArt'),[{opacity:.15,transform:'scale(.89)'},{opacity:1,transform:'none'}],290,spring,165)}
+}
+function advanceDeck(finish=false){
+ const d=deck
+ if(!finish&&d.rated.size<d.queue.length){
+  let x=d.queue.findIndex((id,i)=>i>d.index&&!d.rated.has(id))
+  d.index=x>=0?x:d.queue.findIndex(id=>!d.rated.has(id))
+  d.back=false;rememberDeck();save();showCard(1);return
+ }
+ let cards=[...d.rated].map(k=>st.questions[k].flash).sort((a,b)=>a.due-b.due)
+ let weak=cards.filter(a=>a.level<2).map(a=>a.id),full=cards.length===d.queue.length
+ if(full){delete D.study.deck;save()}
+ panel('Bilan des cartes','<section class="deckReport"><div class="seal">'+icon(full?'ok':'cards')+'</div><h2>'+cards.length+' / '+d.queue.length+' évaluées</h2>'+meter(cards.length,d.queue.length)+(cards.length?ratings.map((l,i)=>bar(l,cards.filter(x=>x.level===i).length,cards.length)).join('')+'<p class="sub">Prochain rappel · '+date(cards[0].due,true)+'</p>':'<p>Retourne une carte pour évaluer ton souvenir.</p>')+'<div class="stack gap">'+(!full?btn('continueCards','Continuer la série','primary'):weak.length?btn('difficultCards','Revoir les cartes difficiles','primary'):btn('newDeck','Nouvelle série','primary'))+btn('finishDeck',full?'Terminer':'Reprendre plus tard','tint')+'</div></section>')
+ celebrate($('.seal'))
+}
+function turnCard(dx=0,i=null){
+ if(deckBusy||!$('.cardDesk'))return
+ let d=deck,delta=dx<0?1:-1,id=d.queue[d.index],rating=i!==null
+ if(!rating&&(d.index+delta<0||d.index+delta>=d.queue.length)){recenter();return}
+ if(rating){
+  if(!d.back||d.rated.has(id))return
+  let a={id,...AC.cardDelay(st.questions[id],i,D.prefs)}
+  d.rated.add(id);D.cards.push(a);rememberDeck()
+  if(d.rated.size===d.queue.length)delete D.study.deck
+  save();update();$('#advancement i').style.width=(d.rated.size/d.queue.length*100)+'%'
+ }
+ const epoch=++cardEpoch,node=$('#touch'),x=rating?[-100,-64,74,115][i]:Math.sign(dx)*Math.min(440,innerWidth)
+ const y=rating?[30,9,-30,-70][i]:12
+ deckBusy=true
+ let exit=motion(node,[{transform:node.style.transform||'none',opacity:1},{transform:'translate3d('+x+'px,'+y+'px,0) rotate('+(Math.sign(x)*(rating?10:15))+'deg) scale('+(rating?.83:.96)+')',opacity:0}],rating?210:180,'cubic-bezier(.36,.03,.69,.78)')
+ function apply(){
+  if(epoch!==cardEpoch)return
+  deckBusy=false
+  if(!node.isConnected||d!==deck)return
+  if(rating)advanceDeck()
+  else{d.index+=delta;d.back=false;rememberDeck();save();showCard(delta)}
+ }
+ if(exit){
+  // L’onglet peut passer en arrière-plan au moment de la note.
+  let done=false
+  const settleCard=()=>{if(!done){done=true;apply()}}
+  exit.finished.then(settleCard,settleCard);setTimeout(settleCard,350)
+ }else apply()
+}
+function recenter(){
+ let el=$('#touch');if(!el)return
+ let old=el.style.transform;el.style.transform=''
+ if(old)motion(el,[{transform:old},{transform:'none'}],300,spring)
+}
+function deckAction(a,v,b){
+ if(deckBusy&&$('.cardDesk')&&a!=='close')return true
+ switch(a){
+  case 'deck':case 'reviewDue':{let kind=a==='reviewDue'?'today':v||'today',ids=chooseCards(kind);beginDeck(!ids.length&&kind==='today'?chooseCards('all'):ids);break}
+  case 'deckTopics':chooseSubject('deckTheme',null,false);break
+  case 'deckTheme':beginDeck(chooseCards('all',v));break
+  case 'deckOptions':deckOptions();break
+  case 'resumeDeck':if(D.study.deck){deck={...D.study.deck,rated:new Set(D.study.deck.rated)};openDeck()}break
+  case 'freshDeck':beginDeck(pendingDeck,true);break
+  case 'lessonDeck':beginDeck(chooseCards('all','',10,lessonIDs(lessonMap.get(v))));break
+  case 'deckSelection':deckOptions(filterList);break
+  case 'deckRun':beginDeck(deckPreview);break
+  case 'flip':deck.back=!deck.back;revealFace(true);break
+  case 'rating':turnCard(0,+v);break
+  case 'cardNext':turnCard(-1);break
+  case 'cardPrev':turnCard(1);break
+  case 'deckEnd':advanceDeck(true);break
+  case 'continueCards':{let i=deck.queue.findIndex((id,k)=>k>=deck.index&&!deck.rated.has(id));deck.index=i<0?deck.queue.findIndex(id=>!deck.rated.has(id)):i;deck.back=false;rememberDeck();save();openDeck();break}
+  case 'difficultCards':beginDeck([...deck.rated].filter(k=>st.questions[k].flash.level<2),true);break
+  case 'newDeck':beginDeck(chooseCards('today').length?chooseCards('today'):chooseCards('all'),true);break
+  case 'finishDeck':closeSheet(true);update();render(scrollY);break
+  default:return false
+ }
+ return true
+}
+document.addEventListener('keydown',e=>{
+ if(!$('.cardDesk')||e.altKey||e.ctrlKey||e.metaKey||deckBusy)return
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();turnCard(e.key==='ArrowRight'?-1:1)}
+ if(deck.back&&/^[1-4]$/.test(e.key))turnCard(0,Number(e.key)-1)
+})
+let skipTap=0
+document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<skipTap&&e.target.closest('#touch')){e.preventDefault();e.stopImmediatePropagation()}},true)
+document.addEventListener('pointerdown',e=>{
+ if(!e.isPrimary||e.button!==0||deckBusy)return
+ const el=e.target.closest('.flipBtn')
+ if(!el)return
+ skipTap=0;gesture={el,x:e.clientX,y:e.clientY,id:e.pointerId,t:performance.now()}
+ el.setPointerCapture?.(e.pointerId)
+})
+document.addEventListener('pointermove',e=>{
+ let s=gesture;if(!s||s.id!==e.pointerId)return
+ const x=e.clientX-s.x,y=e.clientY-s.y
+ if(!s.drag&&Math.hypot(x,y)<7)return
+ if(!s.drag&&Math.abs(y)>Math.abs(x)){gesture=null;return}
+ s.drag=true
+ const edge=x>0?deck.index===0:deck.index===deck.queue.length-1
+ let dx=x*(edge?.19:1)
+ if(!reduced()&&$('#touch'))$('#touch').style.transform='translate3d('+dx+'px,'+Math.max(-24,Math.min(24,y*.2))+'px,0) rotate('+Math.max(-12,Math.min(12,dx/15))+'deg)'
+})
+document.addEventListener('pointercancel',()=>{if(gesture?.drag)recenter();gesture=null})
+document.addEventListener('pointerup',e=>{
+ const s=gesture
+ if(!s||s.id!==e.pointerId)return
+ gesture=null
+ let x=e.clientX-s.x,y=e.clientY-s.y
+ if(!s.drag&&Math.abs(x)<12)return
+ skipTap=performance.now()+360
+ if(Math.abs(x)>Math.abs(y)*1.15&&(Math.abs(x)>Math.min(70,s.el.offsetWidth*.18)||Math.abs(x)>26&&Math.abs(x)/(performance.now()-s.t)>.55))turnCard(x)
+ else recenter()
+})
+
+
+// Une grammaire commune pour l’arrivée, le retour, le geste et la confirmation.
+const lowMotion=matchMedia('(prefers-reduced-motion: reduce)'),reduced=()=>!D.prefs.motion||lowMotion.matches
+const spring='cubic-bezier(.18,.83,.31,1.12)',settle='cubic-bezier(.2,.8,.2,1)'
+const running=new Set()
+function motion(el,frames,duration=260,easing=settle,delay=0){
+ if(!el?.animate||reduced())return null
+ const a=el.animate(frames,{duration,easing,delay,fill:'backwards'})
+ running.add(a);a.finished.then(()=>running.delete(a),()=>running.delete(a))
+ return a
+}
+lowMotion.addEventListener('change',()=>{if(reduced())for(let a of running)a.finish()})
+function animateIn(el,d=0,x=0){return motion(el,[{opacity:.22,transform:'translate3d('+x+'px,7px,0)'},{opacity:1,transform:'none'}],235,settle,d)}
+function cascade(nodes,delay=0){nodes.slice(0,7).forEach((el,i)=>animateIn(el,delay+Math.min(i*29,145)))}
+function pulse(el){motion(el,[{transform:'scale(.95)'},{transform:'scale(1.02)',offset:.67},{transform:'none'}],210,spring)}
+function keepSelected(a,v){
+ let el=all('[data-a='+a+']').find(x=>x.dataset.v===v)
+ el?.focus({preventScroll:true});pulse(el?.querySelector('svg')||el)
+}
+function drawCharts(){
+ motion($('.gauge'),[{opacity:.4,transform:'rotate(-116deg) scale(.93)'},{opacity:1,transform:'rotate(-90deg) scale(1)'}],460,spring)
+ all('.gauge circle').slice(1).forEach(e=>motion(e,[{strokeDasharray:'0 100'},{strokeDasharray:e.getAttribute('stroke-dasharray')}],640))
+ all('.stick i,.themeBars .meter i,.deckReport .meter i').forEach((e,i)=>motion(e,[{transform:e.closest('.stick')?'scaleY(.04)':'scaleX(.04)'},{transform:'none'}],430,settle,Math.min(i,8)*28))
+}
+function celebrate(el){
+ if(!el)return
+ motion(el,[{opacity:.2,transform:'scale(.77) rotate(-8deg)'},{opacity:1,transform:'none'}],420,spring)
+ if(reduced())return
+ let host=el.closest('.deckReport,.resultHero')||el
+ for(let i=0;i<8;i++){
+  let ray=document.createElement('i');ray.setAttribute('aria-hidden','true');ray.className='ray'
+  host.append(ray);ray.style.left=(el.offsetLeft+el.offsetWidth/2)+'px';ray.style.top=(el.offsetTop+el.offsetHeight/2)+'px'
+  let a=motion(ray,[{transform:'rotate('+45*i+'deg) translateY(36px) scale(.3)',opacity:0},{opacity:1,offset:.32},{transform:'rotate('+45*i+'deg) translateY(66px)',opacity:0}],490,settle,80)
+  if(a)a.finished.then(()=>ray.remove(),()=>ray.remove());else ray.remove()
+ }
+}
+function motionPage(prior){
+ if(prior!==page){
+  const before=tabs.findIndex(x=>x[0]===prior),after=tabs.findIndex(x=>x[0]===page)
+  for(const el of all('#app>.prep,#app>.split,#bookview,#app>.stats4,#app>.dayCover'))animateIn(el,15,before>=0&&after>=0?Math.sign(after-before)*12:0)
+  cascade(all('.group4>button,.themeBars>button,.secondaryLinks>button'))
+  if(page==='result')celebrate($('.score'))
+ }
+ if(page==='chart')drawCharts()
+ if(page==='quiz'){
+  const ok=$('.verdict.mint'),bad=$('.verdict.pink')
+  if(ok)pulse(ok.querySelector('svg'))
+  if(bad)motion(bad,[{transform:'translateX(-4px)'},{transform:'translateX(3px)'},{transform:'none'}],230)
+  else if(!$('#verdict'))cascade(all('.choice'))
+ }
+}
+let closing=null
+function stageSheet(wasOpen,sub){
+ if(closing){let a=closing;closing=null;a.cancel()}
+ let el=$('.sheetbody')
+ if(wasOpen)animateIn(el,0,sub?23:9)
+ if($('.deckReport'))drawCharts()
+ cascade(all('.sheetbody>.list>.slim,.sheetbody>.practice>button'))
+}
+function restoreLayer(){all('#sheet [data-a=method]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===D.prefs.method));animateIn($('.sheetbody'),0,-14);if($('.course'))rememberScroll()}
+function dismissPanel(){
+ if(closing)return
+ let nested=modalStack.length>0,el=$(nested?'.sheetbody':'#sheet')
+ closing=motion(el,[{opacity:1,transform:'none'},{opacity:.1,transform:nested?'translateX(20px)':'translateY(25px)'}],135,'ease-in')
+ if(!closing){closeSheet();return}
+ let a=closing;a.finished.then(()=>{if(a===closing){closing=null;closeSheet()}},()=>{if(a===closing)closing=null})
+}
+$('#sheet').oncancel=e=>{e.preventDefault();dismissPanel()}
+document.addEventListener('toggle',e=>{
+ if(e.target.matches?.('details[open]')){cascade([...e.target.children].slice(1,4));if(e.target.closest('.course'))rememberScroll()}
+},true)
+document.addEventListener('change',e=>{if(e.target.name==='pick'&&e.target.checked)pulse(e.target.closest('.choice'))})
+document.addEventListener('click',e=>{const b=e.target.closest('button:not(:disabled)');if(b?.matches('.segment button,.round,.link,.slim'))pulse(b.querySelector('svg')||b)},true)
+
+
 function targetedRun(ids,count=10){
  start({mode:'topic',count:Math.min(count,ids.length),ids:unique(ids),target:true})
 }
@@ -1192,12 +1544,12 @@ function confirmPanel(title,text,action,v='',label='Confirmer'){panel(title,'<p>
 function handle(a,v,b){
  if(expired())return
  if(exam()&&!['exit','close','stop','validate','skip','export'].includes(a))return
- if(extraAction(a,v,b))return
+ if(action4(a,v,b)||extraAction(a,v,b))return
  switch(a){
  case 'go':update();go(v);break
  case 'back':go(page==='settings'&&from!=='settings'&&from!=='quiz'?from:'home',returnID,true);break
  case 'settings':go('settings');break
- case 'close':closeSheet();break
+ case 'close':dismissPanel();break
  case 'startNow':start(autoConfig());break
  case 'adapt':configure('smart',autoConfig(),true);break
  case 'diag':diagnostic();break
@@ -1231,19 +1583,14 @@ function handle(a,v,b){
  case 'applyFilters':getFilters(lib);lib.state=$('#state').value;lib.sort=$('#sort').value;delete lib.ids;closeSheet(true);rerun();break
  case 'clearLib':lib=defLib();closeSheet(true);render();break
  case 'paging':lib.page+=+v;$('#libraryList').innerHTML=libraryList();$('#find').scrollIntoView();break
- case 'pending':lib={...defLib(),state:'pending'};go('book');break
+ case 'pending':lib={...defLib(),state:'pending'};go('catalogue');break
  case 'selection':targetedRun(filterList);break
- case 'index':lib={...defLib(),ids:indices[+v]};go('book');break
+ case 'index':lib={...defLib(),ids:indices[+v]};go('catalogue');break
  case 'one':targetedRun([v]);break
  case 'family':targetedRun(byFamily(v),1);break
  case 'fiche':fiche(v);break
  case 'comparisons':comparisons();break
  case 'compareTest':targetedRun(compareSets[+v][2].flatMap(n=>byFamily(BANK[n-1].id)),4);break
- case 'docs':panel('Documents','<div class="list">'+Object.entries(docNames).map(([k,l],i)=>item('read','doc',l,[83,3,11][i]+' pages'+(i===0?' · mai 2026':''),k)).join('')+'</div>');break
- case 'read':zoom=1;fac=false;reader(v);break
- case 'pageStep':{let k=$('#reader').dataset.doc;reader(k+'/'+(docPage[k]+Number(v)));break}
- case 'fac':fac=!fac;reader($('#reader').dataset.doc);break
- case 'zoom':zoom=Math.max(1,Math.min(4,zoom+v*.5));reader($('#reader').dataset.doc);break
  case 'editor':editor(v);break
  case 'archive':confirmPanel('Archiver cette question ?','Les anciennes tentatives resteront consultables.','yesArchive',v,'Archiver');break
  case 'yesArchive':archive(v);update();save();closeSheet(true);render();break
@@ -1268,7 +1615,7 @@ function handle(a,v,b){
  case 'replaceOK':replaceAll(preview);break
  case 'reset':panel('Réinitialiser','<div class="list">'+[['sessions','Séances et mémorisation'],['notes','Notes privées'],['fav','Favoris'],['all','Toutes les données de cette version']].map(([k,l])=>item('resetAsk','errors',l,'',k)).join('')+'</div>');break
  case 'resetAsk':confirmPanel('Effacer cette sélection ?','Cette opération efface la sélection et la copie de retour. Exporte un fichier avant de continuer.','resetOK',v,'Effacer');break
- case 'resetOK':{let x=clone(D);if(v==='all')x=AC.defaults();else if(v==='sessions'){x.sessions=[];x.reads=[];x.cards=[];x.prefs.diagnosed=false}else x[v]=v==='notes'?{}:[];replaceAll(x,false);break}
+ case 'resetOK':{let x=clone(D);if(v==='all')x=AC.defaults();else if(v==='sessions'){x.sessions=[];x.reads=[];x.cards=[];x.study={visited:[]};x.prefs.diagnosed=false}else x[v]=v==='notes'?{}:[];replaceAll(x,false);break}
  case 'verify':verify();navigator.storage?.persist?.().catch(()=>{});break
  case 'applyUpdate':if(!active()&&swReg?.waiting){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});swReg.waiting.postMessage('activate')}break
  }
@@ -1276,11 +1623,11 @@ function handle(a,v,b){
 document.addEventListener('click',ev=>{
  let b=ev.target.closest('[data-a]');if(!b||b.disabled)return
  if(b.dataset.a==='next'&&ev.detail>0&&performance.now()-lastAction<350)return
- try{handle(b.dataset.a,b.dataset.v||'',b)}catch(err){if($('#sheet').open)panel('Action impossible',esc(err.message),true);else toast(err.message)}
+ try{handle(b.dataset.a,b.dataset.v||'',b)}catch(err){console.error(err);if($('#sheet').open)panel('Action impossible',esc(err.message),true);else toast(err.message)}
 })
 document.addEventListener('change',ev=>{
  let b=ev.target;if(expired())return
- if(b.closest('#deckFilters')){deckForecast();return}
+ if(change4(b))return
  if(b.name==='pick'&&active()&&!evt().done){
   let e=evt();e.pick=all('input[name=pick]:checked').map(el=>e.order[+el.value])
   $('[data-a=validate]').disabled=!e.pick.length
@@ -1290,7 +1637,6 @@ document.addEventListener('change',ev=>{
  if(b.id==='doubt'&&evt()){evt().doubt=b.checked;save(active());return}
  if(b.id==='timingOff'){forecast();configure(config.mode,{...config,timed:false});return}
  if(b.closest('#configure')){forecast();return}
- if(b.id==='pageNo'){reader($('#reader').dataset.doc+'/'+b.value);return}
  if(b.id==='importer'&&b.files.length){let f=b.files[0];b.value='';if(f.size>100000000){panel('Fichier trop lourd','Choisis une sauvegarde JSON de moins de 100 Mo.');return}f.text().then(x=>previewData(x)).catch(()=>panel('Lecture impossible','Essaie une autre sauvegarde.'));return}
  if(page==='settings'&&!$('#sheet').open){
  let p=D.prefs
@@ -1305,6 +1651,7 @@ document.addEventListener('change',ev=>{
 document.addEventListener('input',ev=>{
  let b=ev.target
  if(b.id==='oralInput'&&evt()&&!evt().done){evt().text=b.value;$('[data-a=validate]').disabled=!b.value.trim();clearTimeout(draftTimeout);draftTimeout=setTimeout(checkpoint,450)}
+ if(b.id==='searchAtlas'){searchTerm=b.value;refreshShelf()}
  if(b.id==='find'){lib.term=b.value;rerun()}
  if(b.id==='count'||b.id==='minutes'){config.byTime=false;all('[data-a=duration]').forEach(x=>x.setAttribute('aria-pressed','false'));forecast()}
  if(b.id==='intervals')b.setCustomValidity('')
@@ -1312,16 +1659,7 @@ document.addEventListener('input',ev=>{
 })
 document.addEventListener('submit',ev=>{ev.preventDefault();if(ev.target.id==='own')ownSubmit(ev.target)})
 document.addEventListener('toggle',ev=>{if(ev.target.closest?.('#sheet')&&ev.target.open&&ev.target.querySelector('[data-a=compareTest]')){let i=ev.target.querySelector('[data-a=compareTest]').dataset.v;for(let n of compareSets[+i][2]){D.reads.push({at:Date.now(),id:BANK[n-1].id});save(null,false,true)}}},true)
-document.addEventListener('toggle',ev=>{
- const el=ev.target
- if(!el.matches?.('details.guide')||!el.open)return
- const doc=$('#reader')?.dataset.doc,seen=new Set()
- for(const q of BANK.filter(q=>q.lp===docPage[doc]&&(q.doc==='charte'?'charte':'livret')===doc)){
-  if(seen.has(q.c))continue
-  seen.add(q.c);D.reads.push({at:Date.now(),id:q.id});save(null,false,true)
- }
-},true)
-function checkpoint(){if(page==='quiz'&&active()){logTime();active().y=Math.round(scrollY);save(active())}}
+function checkpoint(){rememberScroll();if(page==='quiz'&&active()){logTime();active().y=Math.round(scrollY);save(active())}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();else{ticker();restartTime();verify()}})
 addEventListener('pagehide',checkpoint);addEventListener('pageshow',()=>{if(st){ticker();restartTime()}})
 async function init(){
