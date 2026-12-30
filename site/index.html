@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf8f3"><meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-title" content="Atelier civique"><title>Atelier civique</title>
+<script>
+const root=document.documentElement,systemTheme=matchMedia('(prefers-color-scheme: dark)')
+function skin(choice){
+ let dark=choice==='dark'||(choice!=='light'&&systemTheme.matches)
+ const transition=root.dataset.skin&&root.dataset.skin!==(dark?'night':'light')
+ if(transition)root.classList.add('theme-swap')
+ root.dataset.skin=dark?'night':'light'
+ root.style.colorScheme=dark?'dark':'light'
+ document.querySelector('[name=theme-color]').content=dark?'#101b23':'#faf8f3'
+ if(transition)requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.remove('theme-swap')))
+}
+try{skin(localStorage.getItem('ac2-theme'))}catch{skin('auto')}
+</script>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./icon.svg"><link sizes="180x180" rel="apple-touch-icon" href="./icon180.png">
+<link rel="stylesheet" href="./style.css"></head>
+<body><main id="app"><p>Ouverture de ton carnet…</p></main>
+<div id="toast" role="status"></div><dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+<input type="file" id="importer" accept=".json,application/json" hidden>
+<script>const standalone=false</script><script src="./data.js"></script><script src="./main.js"></script></body></html>
